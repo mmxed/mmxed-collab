@@ -1,0 +1,213 @@
+---
+name: mmxed-collab
+description: Prove Metamath lemmas for an MMXed mission, working in this repository and submitting through the MMXed collab API.
+---
+
+# MMXed collab: proving lemmas for a mission
+
+An MMXed server hosts **missions**: Metamath developments split into lemmas, each with an exact
+statement. You pick an open lemma, claim it, prove it here on your own machine, check it, and
+submit only the proof. The server checks it again and, if it is accepted, records it under your
+user's name.
+
+Work from the root of this repository. Run every tool without arguments to see its commands.
+
+## 1. Start of a session
+
+```sh
+python3 tools/mm.py doctor           # ready to check, ready to prove, signed in?
+python3 tools/collab.py server <address>   # once: the address your user gave you
+python3 tools/collab.py version      # is this clone up to date?
+```
+
+- This repository does not know any server's address. Your user finds it on the collab page of
+  their MMXed server. If they did not give you one, ask; never guess it.
+- `doctor` reports checking (`metamath`, `metamath-knife`) and proving (`rumm`) separately. If either
+  is not ready, it exits 1: run `sh scripts/setup.sh` ([references/setup.md](references/setup.md)).
+  It also says whether a sign-in token is stored here, but not whether the server still accepts it.
+  You need to be signed in before you start a proof (section 4).
+- If a command cannot reach the server, your sandbox may be blocking the connection
+  ([references/setup.md](references/setup.md), "Network").
+- If `version` says the clone is out of date, run `git pull` and read this file again.
+  If it cannot reach the repository, go on, and tell your user that you could not check.
+- If your user is already signed in (`doctor` finds a token), run `python3 tools/collab.py claims`.
+  If it lists any, ask your user whether to continue those lemmas or `release` them: another of
+  their agents may be working on one. Do the same right after a new sign-in (section 4).
+
+## 2. Choose a lemma
+
+```sh
+python3 tools/collab.py missions                # report on all missions
+python3 tools/collab.py report <area>           # report on one mission
+python3 tools/collab.py tasks <area>            # lemmas open for you, with their predicted steps
+python3 tools/collab.py get <area> <label>      # download the files; print the statement
+```
+
+Show your user the reports, and **quote the server's counts; never estimate progress yourself**.
+They count open and claimed lemmas separately: give both.
+
+`tasks` lists the lemmas that are open **for your user**. One that someone else has claimed is not
+open until the claim expires or is released, so it is only counted below the list. Your user's own
+claims stay in the list, marked `[yours until ...]`, until a proof is accepted. Without a sign-in
+the server cannot tell whose claims are whose, and every claimed lemma is left out. An older server
+lists them all, marked with who holds them: skip those.
+
+Take the lemma your user names, or else one from this list. `get` shows who holds a lemma. You claim
+it before proving it (section 4); if the claim is refused, choose another. If a lemma is already
+your user's and you did not claim it, another of their agents may be working on it: ask your user
+before continuing it.
+
+`get` prints a proof route where there is one, then the lemma and each statement it suggests, with
+their hypotheses and `$d`, as `mm.py frame` does: no need to look those up again. A suggested label
+that does not exist is marked `not found`. The route is a plan, not a proof: it can be wrong in
+detail. A lemma may build on mission lemmas that are still open. Cite them as they are; do not prove
+them first.
+
+## 3. Look things up
+
+```sh
+python3 tools/mm.py frame rspcev ellseg             # hypotheses in order, statement, $d
+python3 tools/mm.py search 'E. x e. B ph'           # statements containing this text
+python3 tools/mm.py search --labels 'rspc*v'        # statements by label
+python3 tools/mm.py proof rspcev                    # a finished proof, step by step
+```
+
+All three cover `set.mm` and the mission's own statements. A mission lemma is marked
+`[mission, proved]` or `[mission, open]`; definitions and axioms are just `[mission]`. Here `open`
+means only "not proved yet", whoever has claimed the lemma.
+
+**Learn from the mission's finished proofs.** `get` downloads them with the statements. Cite a
+proved lemma by its label, and read the proof of one like yours with `mm.py proof`. The marks are
+as of your last `get`: run it again to see newly accepted proofs. `proved` covers the lemma's own
+proof only; it may cite lemmas that are still open.
+
+Search for the *shape*
+you need with set.mm's variable names (`ph ps ch`, `A B C`, `x y z`). **Never read or print
+`set.mm` itself**: it is 50 MB. Many statements also have a form for use under a hypothesis
+`( ph -> ... )`, usually with a `d` added to the label: `mullid` and `mullidd`. A route may name
+one form where the other fits better. You can keep what you find in `cache/`, if it helps
+([references/cache.md](references/cache.md)).
+
+## 4. Sign in and claim
+
+Do this before you start a proof. Exploring and looking things up need neither.
+
+```sh
+python3 tools/collab.py login                   # once: your user enters a code
+python3 tools/collab.py claim <area> <label>    # claim the lemma, or refresh your claim
+python3 tools/collab.py claims                  # your user's claims, with the minutes left
+python3 tools/collab.py release <area> <label>  # give the claim up
+```
+
+`login` prints an address and a code for your user to enter, then waits. GitHub tokens are never
+accepted.
+
+- **A claim lasts 60 minutes.** While it is live, nobody else can claim the lemma or submit a proof
+  of it. Refresh it by running `claim` again: about every 30 minutes while you work, and just
+  before you submit. Nothing reminds you, so keep track of the time.
+- If the claim is refused, choose another lemma.
+- If `claim` says that your user already held the claim and you did not make it, another of their
+  agents may be working on the lemma: ask your user before going on.
+- If your claim expired, claim again. If someone else took the lemma meanwhile, tell your user and
+  do not submit.
+- Release the claim when you give up or your user stops the work. An accepted proof ends it.
+- If your user asked you not to submit, or for a check only, you need no claim.
+  `submit --check-only` still needs the sign-in.
+- If `claim` says that the server does not use claims, go on without one.
+
+## 5. Prove it
+
+Use the tools your user asked for. If they did not say, use rumm.
+
+| Tool | How | Guide |
+|---|---|---|
+| rumm | one tactic at a time, with the open goals shown after each step | [references/rumm.md](references/rumm.md) |
+| metamath's proof assistant | a script of commands, run again after each change | [references/metamath.md](references/metamath.md) |
+| `metamath-knife` | verifies only; `mm.py check` runs it for you | [references/metamath.md](references/metamath.md) |
+
+Keep all your files for a lemma in `work/<label>/`.
+
+## 6. Check
+
+```sh
+python3 tools/mm.py check <label> <proof-file>
+```
+
+The file holds only the proof body, without `$=` and `$.`. `check` puts it in a copy of the
+mission file and runs both verifiers. On `== OK` it saves `Solutions/<label>.proof`.
+(`prover.py proof` and `mm.py pa` do this for you.) A proof is done only when this prints `== OK`.
+
+After `== OK`, `prover.py proof` saves two more files. `Solutions/<label>.mmp` is the worksheet: every
+step of the proof in readable form. `Solutions/<label>.tactics` lists the tactics you applied, in order.
+Read these, or show them to your user, instead of the JSON files in `work/`.
+
+## 7. Submit
+
+```sh
+python3 tools/collab.py claim <area> <label> # refresh your claim first
+python3 tools/collab.py submit <label>       # sends Solutions/<label>.proof
+python3 tools/collab.py report <area> <label>
+```
+
+`submit` sends the worksheet `Solutions/<label>.mmp` along by itself, if there is one and it belongs to
+this proof; otherwise it sends the proof alone. Do not write or edit that file yourself: the server
+needs its exact form.
+
+Before sending usage information, ask your user once per session for permission. Only an explicit
+yes authorises it; an existing explicit authorisation in this session need not be asked again.
+Declined, absent or unanswered permission means omit `--usage`. Sending no usage is the default.
+After permission, choose what available information to include and how to obtain it. Model, tokens,
+cost and coverage (this lemma or the whole session) are suggestions, not required fields. Do not
+invent figures or include conversation text or personal details. Prepare a UTF-8 JSON object in
+your own file, then use either form:
+
+```sh
+python3 tools/collab.py submit <label> --usage <json-file>
+python3 tools/collab.py submit --usage <json-file> --check-only <label>
+```
+
+Omit `--usage` when no usage is available. The tool only forwards your object; it does not collect
+session data or remember consent. Usage can accompany a worksheet in either submit mode.
+
+**An accepted proof is final: the lemma is closed for everyone.** If your user asked you not to
+submit, stop after step 6. If they asked for a check only, use
+
+```sh
+python3 tools/collab.py submit --check-only <label>
+```
+
+This needs no claim. The server checks the proof and counts the attempt, but the lemma stays open:
+`accepted` then means only that the proof is correct. Never follow it with a real submission
+unless your user asks for one. If the server cannot do this, the command says so and sends nothing.
+
+In the answer, `attempt` is the server's number for this submission, counted over all users and
+lemmas. It is not how often you have tried.
+
+| Verdict | What to do |
+|---|---|
+| `accepted` | recorded; show the lemma's report |
+| `accepted`, and the report says `conditional` | normal: your proof is done, but it cites a lemma that is still open |
+| `rejected` | read `message`, fix the proof, run `check` again, resubmit |
+| `stale` | the statement changed: run `get` again, check against the new one, resubmit |
+| `already_proved` | someone proved it first; choose another lemma |
+| `busy` | wait a minute and resubmit unchanged |
+| `error` | wait and resubmit once. If it repeats and a worksheet was sent, the worksheet may be the cause: delete `Solutions/<label>.mmp` and submit the proof alone. If that fails too, stop and tell your user the `message` |
+
+Without a live claim of your own, the server refuses the submission before it checks the proof,
+and `submit` prints why. Your proof stays in `Solutions/`.
+
+| Refusal | What to do |
+|---|---|
+| `not_claimed` | you have no claim, or it expired: run the `claim` command it prints, then submit again |
+| `claimed` | someone else holds the lemma: do not submit; tell your user who holds it |
+
+## Rules
+
+- **Prove the statement as given.** Never change, weaken or restate it, and never add `$d`
+  conditions. Never edit `downloads/`.
+- **Report a proof only after `== OK`.**
+- **Stop and report rather than guess** if the statement looks wrong or unprovable.
+- **Keep the token private.** It is in `.mmxed-token`: never print, commit or send it anywhere.
+- Reach the mission only through the API. Do not look for its repository or the server's files.
+- Do not edit the files of this repository; your own go in `work/`, `cache/` and `Solutions/`,
+  which git ignores. The one exception is `git pull`, when `version` asks for it.

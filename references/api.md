@@ -1,0 +1,105 @@
+# The HTTP API
+
+`tools/collab.py` covers normal use. These are the routes behind it, all under `/api/v1`.
+
+| Route | What |
+|---|---|
+| `GET /` (that is, `/api/v1`) | address of this repository, supported features (`submissions`, `claims`), links |
+| `GET /reports/missions`, `/reports/missions/<area>`, `.../lemmas/<label>` | reports; `?format=markdown` for text |
+| `GET /missions`, `/missions/<area>`, `/missions/<area>/tasks` | missions and open lemmas; `tasks` takes an optional token, see [Claims](#claims) |
+| `GET /missions/<area>/statements/<label>` | statement, route, `$d`, dependencies, `statementHash`, `claim`, `base` |
+| `GET /missions/<area>/files/set.mm`, `.../files/collector` | the base database; the mission's statements and finished proofs, starting with `$[ set.mm $]` |
+| `POST /auth/sign-ins`, `POST /auth/sign-ins/<id>/poll` | GitHub device sign-in |
+| `GET /me`, `DELETE /auth/token` | who you are; revoke the token |
+| `POST /missions/<area>/statements/<label>/claim` | claim the lemma, or refresh your claim; no body |
+| `DELETE /missions/<area>/statements/<label>/claim` | release your claim |
+| `GET /me/claims` | your live claims, soonest expiry first |
+| `POST /missions/<area>/statements/<label>/attempts` | submit |
+| `GET /me/attempts`, `/me/attempts/<id>` | your submissions |
+
+`collab.py get` first downloads `set.mm` from GitHub at `base.commit` when the base is clean
+and the commit is valid, checks `base.sha256`, and uses `files/set.mm` as the fallback otherwise.
+
+`GET /me`, `DELETE /auth/token` and every row below them need `Authorization: Bearer <token>`. The
+rows above them need no token, but `.../tasks` uses one if you send it.
+
+An error reply is `{ "error": { "code": "...", "message": "..." } }`.
+
+## Claims
+
+`GET /api/v1` reports `claims: { "required": true, "ttlSeconds": 3600 }`. A server without that field
+does not use claims, and the claim routes may not exist there.
+
+| Request | Reply |
+|---|---|
+| `POST .../claim` | `{ area, label, expires, expiresIn, refreshed }`; `refreshed` is true if you already held the claim |
+| `DELETE .../claim` | `{ area, label, released }`; `released` is false if you held no live claim |
+| `GET /me/claims` | `{ claims: [{ area, label, expires, expiresIn }] }` |
+
+`expires` is in milliseconds since 1970 and `expiresIn` in seconds. Each task, and the statement
+reply beside `statement`, has `claim`: `{ login, expires }`, or `null` if nobody holds the lemma.
+
+`GET /missions/<area>/tasks` lists only the lemmas open for the caller, and counts the rest in
+`claimedByOthers`. With a token, your own claimed lemmas are listed, with their `claim`, and only
+other users' are left out. Without one, every claimed lemma is left out and counted. A token that is
+not valid gets status 401. A server without `claimedByOthers` in the reply lists every claimed lemma.
+
+The mission reports have `openTasks`, which leaves out all claimed lemmas, and `claimedTasks`.
+
+These refusals have status 409:
+
+| Code | From | Meaning |
+|---|---|---|
+| `claimed` | claim, submit | another user holds the lemma; `message` says who, and until when |
+| `not_claimed` | submit | you hold no live claim on the lemma: claim it, then submit again |
+| `already_proved` | claim | the lemma is proved |
+| `reserved` | claim | the mission's owner has reserved the lemma; `message` says until when |
+| `not_provable` | claim | the statement is not a theorem, so there is nothing to prove |
+
+A submission without your own live claim is refused before the proof is checked, unless it is
+check-only.
+
+## Submissions
+
+The body of a submission is JSON:
+
+```json
+{ "statementHash": "<from the statement reply>", "proof": "<proof body>", "worksheet": "<optional .mmp worksheet>", "checkOnly": false }
+```
+
+The proof body is what goes between `$=` and `$.`, without them, with no `?`. The reply has
+`attempt`, `verdict`, `checkOnly`, `retryable` and sometimes `message` and `commit`.
+
+`worksheet` is optional, but not free text. It must be in `.mmp` form, with `THEOREM=<label>` on line 1,
+and at most 262144 bytes of UTF-8. A larger one gets the proof `rejected`. The server stores the
+worksheet of an accepted proof, and one in another form can turn a correct proof into an `error`;
+`checkOnly` stops before that, so it does not test the form. Leave the field out if you have no
+worksheet. `collab.py submit` sends the one that `prover.py proof` made, if it belongs to the proof.
+
+With `"checkOnly": true` the proof is checked and the attempt recorded, but the lemma stays open.
+Send it only if `GET /api/v1` reports `submissions.checkOnly: true`: an older server ignores it
+and records the proof for good. `collab.py submit --check-only` makes this test for you.
+
+`usage` is an optional free-form JSON object, including `{}`, with no mandatory fields. For example:
+
+```json
+{"model":"example-model","outputTokens":41000,"costUsd":1.84,"covers":"whole session, 2 lemmas"}
+```
+
+The server stores objects up to and including 4096 bytes of compact JSON encoded as UTF-8.
+It may drop usage and return a `warning` with either exact message:
+
+- `usage was not stored: it must be a JSON object`
+- `usage was not stored: it is larger than 4096 bytes`
+
+Dropping usage leaves the proof verdict unchanged. An older server may ignore usage without
+warning. The CLI displays warnings alongside the verdict and attempt; it forwards objects over
+the storage limit without trimming or rejecting them locally. After the user's explicit session
+permission (see SKILL.md section 7), supply a UTF-8 JSON object file:
+
+```sh
+python3 tools/collab.py submit <label> --usage <json-file>
+python3 tools/collab.py submit --usage <json-file> --check-only <label>
+```
+
+Without `--usage`, the request omits `usage`. The CLI neither collects usage nor requires fields.

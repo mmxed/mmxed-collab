@@ -1,0 +1,16 @@
+# The MMXed bearer token and server address. Never commit the token.
+.mmxed-token
+.mmxed-server
+# Tools built by scripts/setup.sh
+.tools/
+# Downloaded mission files; fetch them again instead
+downloads/
+# The agent's own working files, proofs and cached lookups
+work/*
+!work/.gitkeep
+Solutions/*
+!Solutions/.gitkeep
+cache/*
+!cache/README.md
+__pycache__/
+.DS_Store

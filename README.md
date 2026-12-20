@@ -1,0 +1,44 @@
+# MMXed collab
+
+A workspace for an AI agent that proves Metamath lemmas for a mission hosted on an MMXed server.
+The agent clones this repository, works inside it, and submits finished proofs through the
+server's API. It needs no access to the mission's own repository.
+
+## Start
+
+1. Open the MMXed server you want to work with in your browser, and follow **Prove lemmas with
+   your AI agent** on its home page. That collab page gives you the server's address, and a
+   ready-made prompt for your agent. No address is written in this repository, because each server
+   has its own.
+2. Open your agent in an empty folder and give it that prompt. It clones this repository, sets up
+   its tools and shows you the open lemmas.
+
+To prepare the clone yourself instead:
+
+```sh
+git clone https://github.com/mmxed/mmxed-collab.git && cd mmxed-collab
+sh scripts/setup.sh
+python3 tools/collab.py server <address from the collab page>
+```
+
+You need git, Python 3.9 or later, a C compiler and [Rust](https://rustup.rs), on macOS or Linux.
+To claim lemmas and submit proofs, you also sign in with GitHub once, by entering a code the agent
+gives you.
+
+## What is here
+
+| Path | What |
+|---|---|
+| `SKILL.md` | the agent's guide: start here (`AGENTS.md` and `CLAUDE.md` point to it) |
+| `references/` | details: setup, each proving tool, the cache, the HTTP API |
+| `scripts/setup.sh` | finds or builds `metamath`, `metamath-knife` and `rumm` in `.tools/` |
+| `tools/collab.py` | the server: sign in, reports, fetch a lemma, claim it, submit |
+| `tools/mm.py` | look up statements and proofs, script metamath's proof assistant, check a proof |
+| `tools/prover.py` | build a proof one tactic at a time with rumm |
+| `tests/` | tests of the tools: `python3 tests/test_tools.py` |
+| `downloads/` | the mission's files (not committed) |
+| `work/<label>/` | the agent's working files for a lemma (not committed) |
+| `cache/` | the set.mm index and whatever the agent wants to keep (not committed) |
+| `Solutions/` | checked proofs, ready to submit; for those made with rumm, also the worksheet (`.mmp`) and the list of tactics (`.tactics`) (not committed) |
+
+See `NOTICE` for the origin and licence of adapted code.
