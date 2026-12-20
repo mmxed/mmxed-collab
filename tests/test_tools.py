@@ -1133,12 +1133,13 @@ class SubmitDv(CollabLoopback):
     def test_older_server(self):
         self.write_dv()
         for capability in ({}, {"checkOnly": True}, {"dv": 1}):
-            self.sent.clear()
-            self.replies["GET /api/v1"][1]["submissions"] = capability
-            text, err, code = self.run_collab("submit", "tst")
-            self.assertNotEqual(code, 0)
-            self.assertIn("this server does not accept $d pairs; nothing was sent", err)
-            self.assertEqual(self.requests(), ["GET /api/v1"])
+            for flags in ((), ("--check-only",)):
+                self.sent.clear()
+                self.replies["GET /api/v1"][1]["submissions"] = capability
+                text, err, code = self.run_collab("submit", "tst", *flags)
+                self.assertNotEqual(code, 0)
+                self.assertIn("this server does not accept $d pairs; nothing was sent", err)
+                self.assertEqual(self.requests(), ["GET /api/v1"])
 
     def test_stale_pairs(self):
         self.replies["GET /api/v1"][1]["submissions"] = {"dv": True}

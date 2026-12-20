@@ -361,16 +361,17 @@ def submit(*args):
     if check_only or dv:
         submissions = call("GET", "/api/v1").get("submissions") or {}
         submissions = submissions if isinstance(submissions, dict) else {}
-    if check_only:
-        # An older server ignores the flag and would record the proof for good.
-        if submissions.get("checkOnly") is not True:
-            die("this server cannot check without recording; nothing was sent")
-        body["checkOnly"] = True
+    # Pairs first: without them the proof cannot pass, whatever else the server lacks.
     if dv:
         # An older server ignores the pairs and would check the proof without them.
         if submissions.get("dv") is not True:
             die("this server does not accept $d pairs; nothing was sent")
         body["dv"] = dv
+    if check_only:
+        # An older server ignores the flag and would record the proof for good.
+        if submissions.get("checkOnly") is not True:
+            die("this server cannot check without recording; nothing was sent")
+        body["checkOnly"] = True
     sheet = worksheet(label, body["proof"])
     if sheet is not None:
         body["worksheet"] = sheet
