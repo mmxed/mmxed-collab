@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Look up statements, drive metamath's proof assistant from a script, and check a proof.
+"""Look up statements and proofs, and check a proof.
 
     mm.py doctor                         is this clone ready to check, to prove, and signed in?
     mm.py frame [--save] <label>...      a statement with its hypotheses, in order, and its $d
     mm.py search [--labels] '<text>'     statements containing the text (or labels, with *)
     mm.py proof <label>                  the finished proof of a statement, step by step
-    mm.py pa <label> <commands-file>     run proof-assistant commands on the lemma
-    mm.py check <label> [<proof-file>]   verify a proof with metamath and metamath-knife
+    mm.py check <label> [<proof-file>] [--dv <a>,<b>]...
+                                         verify a proof with metamath and metamath-knife
 
 frame, search and proof cover set.mm and the mission's own statements, which are marked
 [mission, proved] or [mission, open] as of the last `collab.py get`. `--save` also writes the frame to
 cache/frames/. check reads Solutions/<label>.proof unless another file is given; run it before
-every submission.
+every submission. Each --dv adds one $d pair with a variable used only in the proof (prover.py proof
+passes the pairs rumm adopted); on == OK they are saved in Solutions/<label>.dv and submitted with the
+proof. A pair of two statement variables is refused.
 """
-import os, re, shutil, signal, subprocess, sys, tempfile, time
+import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mmdb
@@ -138,18 +140,6 @@ def run(cmd, cwd, seconds, max_bytes=2_000_000):
     return text, problem or (None if proc.returncode == 0 else f"exit code {proc.returncode}")
 
 
-def without_repeats(text, longest=200):
-    """The text with a block of lines that repeats up to the end shown once. For output cut off in a loop."""
-    lines = text.split("\n")[:-1]      # the last line may be cut
-    for size in range(1, min(longest, len(lines) // 3) + 1):
-        if lines[-size:] == lines[-2 * size:-size] == lines[-3 * size:-2 * size]:
-            start = len(lines) - size
-            while start > 0 and lines[start - 1] == lines[start - 1 + size]:
-                start -= 1
-            return "\n".join(lines[:start + size] + [f"... (repeated {(len(lines) - start) // size} times)"])
-    return text
-
-
 def show_proof(label, limit=30000):
     """Print the proof of a $p of set.mm or the mission. A long one is saved whole in cache/proofs/."""
     area = mmdb.current_area()
@@ -186,48 +176,6 @@ def private_copy(folder, collector_text, base):
         f.write(collector_text)
 
 
-def printed_proof(text):
-    """The proof body that `show new_proof /compressed` printed last, or None if it has open steps."""
-    last = text[text.rfind("show new_proof /compressed"):]
-    m = re.search(r"(?s)below this line[^\n]*\n(.*?)\$\.", last)
-    body = " ".join(m.group(1).replace("$=", " ").split()) if m else ""
-    return body if body and "?" not in body else None
-
-
-def pa(label, commands):
-    area = mmdb.statement(label)["area"]
-    base, collector = mmdb.area_files(area)
-    with open(commands) as f:
-        lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
-    for l in lines:
-        if re.match(r"(?i)(w(r(i(t(e)?)?)?)?|q(u(i(t)?)?)?|ex(i(t)?)?|\S*system|\")(\s|$)", l):
-            die(f"leave this command out of the script: {l}")
-    folder = os.path.join(mmdb.work_dir(label), "pa")
-    with open(collector, encoding="utf-8") as f:
-        private_copy(folder, f.read(), base)
-    cmd = [tool("metamath"), "read check.mm", "set scroll continuous", "set width 9999", f"prove {label}",
-           *lines, "show new_proof /unknown", "show new_proof /compressed"]
-    text, problem = run(cmd, folder, 120)
-    start = text.find(f"MM> prove {label}")
-    shown = text[start if start >= 0 else 0:]
-    if problem and "endless" in problem:
-        shown = without_repeats(shown)
-    print(shown if len(shown) < 30000 else shown[:15000] + "\n... (cut) ...\n" + shown[-15000:])
-    if problem and problem.startswith("stopped"):
-        print(f"{problem}. Nothing was kept. Give `assign` a step number and /no_unify, and set the "
-              "variables with `let variable`.")
-        sys.exit(2)
-    body = printed_proof(text)
-    if body is None:
-        print("== NOT complete: the open steps are listed above")
-        sys.exit(1)
-    path = os.path.join(mmdb.work_dir(label), "pa.proof")
-    with open(path, "w") as f:
-        f.write(body + "\n")
-    print(f"== complete: proof written to {os.path.relpath(path, ROOT)}")
-    check(label, path)
-
-
 # ---------- the final check ----------
 
 def splice(text, label, proof):
@@ -241,7 +189,21 @@ def splice(text, label, proof):
     return text[:m.start(1)] + " " + proof + " " + text[m.end(1):]
 
 
-def check(label, proof_file=None):
+def enclose(text, label, pairs):
+    """The text with `label` (and the comment directly before it) in a new ${ $} block holding `pairs`."""
+    blank = re.sub(r"(?s)\$\(.*?\$\)", lambda m: re.sub(r"\S", " ", m.group()), text)
+    m = re.search(r"(?s)(?<!\S)" + re.escape(label) + r"\s+\$p\s.*?\$=.*?\$\.", blank)
+    if not m:
+        die(f"{label}: no $p with that label in the mission file")
+    start = m.start()
+    before = text[:start].rstrip()
+    if before.endswith("$)"):
+        start = before.rfind("$(")
+    block = "${ " + " ".join(f"$d {a} {b} $." for a, b in pairs) + "\n"
+    return text[:start] + block + text[start:m.end()] + "\n$}" + text[m.end():]
+
+
+def check(label, proof_file=None, dv=()):
     area = mmdb.statement(label)["area"]
     base, collector = mmdb.area_files(area)
     path = proof_file or os.path.join(mmdb.SOLUTIONS, label + ".proof")
@@ -251,10 +213,22 @@ def check(label, proof_file=None):
         proof = " ".join(f.read().split())
     if not proof or "?" in proof or "$" in proof:
         die("the proof file must hold a complete proof body, without $= $. or ?")
+    pairs = []
+    if dv:
+        db = mmdb.load_area(area)
+        refused = [(a, b, kind) for a, b in dv for kind in [mmdb.dv_kind(db, label, a, b)]
+                   if kind in ("self", "statement")]
+        if refused:
+            for a, b, kind in refused:
+                print(mmdb.refusal(a, b, kind))
+            print("== NOT OK")
+            sys.exit(1)
+        pairs = mmdb.added_pairs(db, label, dv)
     metamath, knife = tool("metamath"), tool("metamath-knife")
     folder = os.path.join(mmdb.work_dir(label), "check")
     with open(collector, encoding="utf-8") as f:
-        private_copy(folder, splice(f.read(), label, proof), base)
+        text = splice(f.read(), label, proof)
+    private_copy(folder, enclose(text, label, pairs) if pairs else text, base)
 
     text, problem = run([metamath, "read check.mm", "set scroll continuous", f"verify proof {label}", "exit"], folder, 120)
     tail = text[text.find("MM> verify proof"):]
@@ -280,7 +254,15 @@ def check(label, proof_file=None):
     final = os.path.join(mmdb.SOLUTIONS, label + ".proof")
     with open(final, "w") as f:
         f.write(proof + "\n")
-    print(f"== OK: {os.path.relpath(final, ROOT)} is ready to submit")
+    dv_file = os.path.join(mmdb.SOLUTIONS, label + ".dv")
+    if pairs:
+        with open(dv_file, "w") as f:
+            json.dump({"proof_sha256": hashlib.sha256(proof.encode()).hexdigest(), "dv": [list(p) for p in pairs]}, f)
+        print(f"== OK: {os.path.relpath(final, ROOT)} and {os.path.relpath(dv_file, ROOT)} are ready to submit")
+    else:
+        if os.path.exists(dv_file):
+            os.remove(dv_file)
+        print(f"== OK: {os.path.relpath(final, ROOT)} is ready to submit")
 
 
 def main(a):
@@ -292,10 +274,19 @@ def main(a):
         search(a[1:])
     elif a[:1] == ["proof"] and len(a) == 2:
         show_proof(a[1])
-    elif a[:1] == ["pa"] and len(a) == 3:
-        pa(a[1], a[2])
-    elif a[:1] == ["check"] and len(a) in (2, 3):
-        check(*a[1:])
+    elif a[:1] == ["check"] and len(a) >= 2:
+        rest, dv = a[1:], []
+        while "--dv" in rest:
+            i = rest.index("--dv")
+            names = rest[i + 1].split(",") if i + 1 < len(rest) else []
+            if len(names) != 2 or not all(names):
+                die("--dv needs one pair: --dv <a>,<b>")
+            dv.append(tuple(names))
+            del rest[i:i + 2]
+        if len(rest) not in (1, 2) or any(x.startswith("--") for x in rest):
+            print(__doc__)
+            sys.exit(1)
+        check(*rest, dv=dv)
     else:
         print(__doc__)
         sys.exit(1)

@@ -64,7 +64,7 @@ check-only.
 The body of a submission is JSON:
 
 ```json
-{ "statementHash": "<from the statement reply>", "proof": "<proof body>", "worksheet": "<optional .mmp worksheet>", "checkOnly": false }
+{ "statementHash": "<from the statement reply>", "proof": "<proof body>", "worksheet": "<optional .mmp worksheet>", "checkOnly": false, "dv": [["<a>", "<b>"]] }
 ```
 
 The proof body is what goes between `$=` and `$.`, without them, with no `?`. The reply has
@@ -79,6 +79,15 @@ worksheet. `collab.py submit` sends the one that `prover.py proof` made, if it b
 With `"checkOnly": true` the proof is checked and the attempt recorded, but the lemma stays open.
 Send it only if `GET /api/v1` reports `submissions.checkOnly: true`: an older server ignores it
 and records the proof for good. `collab.py submit --check-only` makes this test for you.
+
+`dv` is optional: an array of two-name arrays, `[["ph", "ch"], ...]`, the `$d` pairs the proof needs
+beyond the statement's own. Each pair must involve a variable used only in the proof; a pair of two
+statement variables (conclusion or `$e` hypotheses) weakens the theorem and is refused. The server
+adds the pairs for that theorem only when it checks the proof. Send `dv` only if `GET /api/v1`
+reports `submissions.dv: true`: an older server ignores it and checks the proof without the pairs.
+`collab.py submit` sends the pairs `mm.py check` saved in `Solutions/<label>.dv` with the proof, makes
+this test for you, and leaves the key out when there are none. `GET /me/attempts/<id>` returns the
+attempt's `dv` as sent.
 
 `usage` is an optional free-form JSON object, including `{}`, with no mandatory fields. For example:
 

@@ -117,13 +117,12 @@ accepted.
 
 ## 5. Prove it
 
-Use the tools your user asked for. If they did not say, use rumm.
+Build every proof with rumm. `metamath` and `metamath-knife` only check proofs.
 
 | Tool | How | Guide |
 |---|---|---|
 | rumm | one tactic at a time, with the open goals shown after each step | [references/rumm.md](references/rumm.md) |
-| metamath's proof assistant | a script of commands, run again after each change | [references/metamath.md](references/metamath.md) |
-| `metamath-knife` | verifies only; `mm.py check` runs it for you | [references/metamath.md](references/metamath.md) |
+| `metamath`, `metamath-knife` | validators only; `mm.py check` runs both for you | |
 
 Keep all your files for a lemma in `work/<label>/`.
 
@@ -133,9 +132,18 @@ Keep all your files for a lemma in `work/<label>/`.
 python3 tools/mm.py check <label> <proof-file>
 ```
 
-The file holds only the proof body, without `$=` and `$.`. `check` puts it in a copy of the
-mission file and runs both verifiers. On `== OK` it saves `Solutions/<label>.proof`.
-(`prover.py proof` and `mm.py pa` do this for you.) A proof is done only when this prints `== OK`.
+The file holds only the proof body, without `$=` and `$.`. `check` puts it in a private copy of
+the mission file under `work/<label>/check/` and runs both validators, `metamath` and
+`metamath-knife`; the proof counts only if both verify it. metamath-knife's "Proof incomplete"
+warnings for the mission's other open lemmas are ignored. On `== OK` it saves
+`Solutions/<label>.proof`. (`prover.py proof` does this for you.) A proof is done only when this
+prints `== OK`.
+
+A proof may need a `$d` pair with a variable used only in the proof. rumm adopts such pairs for you
+(`prover.py show` lists them as `$d added:`), `prover.py proof` passes them to `check` as
+`--dv <a>,<b>`, and on `== OK` `check` saves them in `Solutions/<label>.dv`, which `submit` sends with
+the proof. A pair of two statement variables (including one that occurs only in a `$e` hypothesis)
+is refused: it would weaken the theorem.
 
 After `== OK`, `prover.py proof` saves two more files. `Solutions/<label>.mmp` is the worksheet: every
 step of the proof in readable form. `Solutions/<label>.tactics` lists the tactics you applied, in order.
@@ -203,8 +211,10 @@ and `submit` prints why. Your proof stays in `Solutions/`.
 
 ## Rules
 
-- **Prove the statement as given.** Never change, weaken or restate it, and never add `$d`
-  conditions. Never edit `downloads/`.
+- **Prove the statement as given.** Never change, weaken or restate it. Never edit `downloads/`.
+  `$d` pairs with a variable used only in the proof are added for you and sent with the proof. A
+  missing pair between two statement variables (including one that occurs only in a `$e`
+  hypothesis) means: find another proof, or stop and report the missing pair.
 - **Report a proof only after `== OK`.**
 - **Stop and report rather than guess** if the statement looks wrong or unprovable.
 - **Keep the token private.** It is in `.mmxed-token`: never print, commit or send it anywhere.
