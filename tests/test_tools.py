@@ -19,6 +19,8 @@ wal $a wff A. x ph $.
 $( A comment with $p in it. $)
 ${ mp.1 $e |- ph $.  mp.2 $e |- ( ph -> ps ) $.  mp $a |- ps $. $}
 eqid $a |- A = A $.
+ax-1 $a |- ( ph -> ( ps -> ph ) ) $.
+${ ax-dum.1 $e |- ( ch -> ( ph -> ch ) ) $.  $d ph ch $.  ax-dum $a |- ( ph -> ph ) $. $}
 ${ $d x A $.  $d y A $.
   longer $a |- (
      A. x x = A -> A = A ) $. $}
@@ -30,6 +32,10 @@ other $p |- A = A $= ? $.
 done $p |- B = B $= ( eqid ) AB $.
 partial $p |- B = B $= ( eqid ) A? $.
 df-x $a |- A = B $.
+$( Needs $d ph ch, with ch used only in the proof. $)
+dum $p |- ( ph -> ph ) $= ? $.
+${ dume.1 $e |- ( ch -> ( ph -> ch ) ) $.  $d ph x $.
+   dume $p |- ( ph -> ( ps -> ph ) ) $= ? $. $}
 """
 
 
@@ -111,11 +117,6 @@ class Tools(Base):
         with self.assertRaises(ValueError):
             mmdb.compressed_proof(self.db, "tst", wrong)
 
-    def test_open_proofs_are_not_complete(self):
-        show = "MM-PA> show new_proof /compressed\nProof of x:\n---Clip out the proof below this line to\n   ( mp ) %s $.\n---"
-        self.assertIsNone(mm.printed_proof(show % "AB?CD"))
-        self.assertEqual(mm.printed_proof(show % "AB\n CD"), "( mp ) AB CD")
-
     def test_check_only_submission(self):
         os.makedirs(mmdb.SOLUTIONS)
         with open(os.path.join(mmdb.SOLUTIONS, "tst.proof"), "w") as f:
@@ -160,19 +161,12 @@ class Tools(Base):
         text, problem = mm.run(["sh", "-c", "yes"], self.dir, 20, 10000)
         self.assertIn("endless", problem)
 
-    def test_repeated_questions_are_shown_once(self):
-        text = "start\n" + "Step 3:  which one?\n  A or B?\n" * 500 + "Step 3:  whi"
-        self.assertEqual(mm.without_repeats(text),
-                         "start\nStep 3:  which one?\n  A or B?\n... (repeated 500 times)")
-        self.assertEqual(mm.without_repeats("a\nb\nc\nd\n"), "a\nb\nc\nd\n")
-
     @unittest.skipUnless(mm.tool("rumm", required=False), "rumm is not installed")
     def test_prover_from_start_to_proof(self):
         with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "w") as f:
             f.write(BASE.split("${ $d x A")[0])
         with contextlib.redirect_stderr(io.StringIO()):
             text, _ = self.out(prover.main, ["init", "tst"])
-            self.assertIn("no $d for variables used only in the proof", text)
             text, code = self.out(prover.main, ["apply", "tst", "qed", "{ apply ~mp ? ! }", "--open"])
             self.assertEqual(code, 0, text)
             self.assertIn("|- ch", text)
@@ -964,6 +958,202 @@ class SubmissionUsage(CollabLoopback):
                             self.assertIn(warning, text)
                         if verdict == "rejected":
                             self.assertTrue(text.endswith("one\n  two\nthree\n"))
+
+
+class DummyDv(Base):
+    """$d pairs with a proof-only variable: the prover adopts them, check uses them, forbidden ones are refused."""
+    PROOF = "wph wch wch wph ax-1 ax-dum"
+
+    def setUp(self):
+        super().setUp()
+        for label in ("dum", "dume"):
+            os.makedirs(mmdb.work_dir(label), exist_ok=True)
+            with open(os.path.join(mmdb.work_dir(label), "statement.json"), "w") as f:
+                json.dump({"area": "demo", "statementHash": "h"}, f)
+        self.requests, self.reply_dv = [], []
+        patch = unittest.mock.patch.object(prover, "rumm", self.rumm)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def rumm(self, area, req, timeout=120):
+        self.requests.append(req)
+        state = json.loads(json.dumps(req["state"]))
+        state["dv"] = state.get("dv", []) + self.reply_dv
+        return {"ok": True, "state": state, "produced": [], "updated": [], "removed": []}
+
+    def run_prover(self, *a):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return self.out(prover.main, list(a))
+
+    def files(self, label):
+        out = {}
+        for name in ("state.json", "history.json"):
+            with open(os.path.join(mmdb.work_dir(label), name), "rb") as f:
+                out[name] = f.read()
+        return out
+
+    def proof_file(self, text=None):
+        path = os.path.join(self.dir, "dum.proof")
+        with open(path, "w") as f:
+            f.write(text or self.PROOF)
+        return path
+
+    def solutions(self):
+        return sorted(os.listdir(mmdb.SOLUTIONS)) if os.path.isdir(mmdb.SOLUTIONS) else []
+
+    def test_rule(self):
+        db = self.db
+        self.assertEqual([mmdb.dv_kind(db, "dum", *p) for p in (("ph", "ch"), ("ch", "ph"), ("ph", "ph"))],
+                         ["added", "added", "self"])
+        self.assertEqual([mmdb.dv_kind(db, "dume", *p) for p in (("ps", "ph"), ("ch", "ph"), ("x", "ph"), ("ph", "y"))],
+                         ["statement", "statement", "declared", "added"])
+
+    def test_prover_adopts(self):
+        self.run_prover("init", "dum")
+        self.reply_dv = [["ph", "ch"]]
+        text, code = self.run_prover("apply", "dum", "qed", "{ x }")
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.requests and all(r["adopt_dv"] is True for r in self.requests))
+        self.assertEqual(prover.load("dum")["dv"], [["ph", "ch"]])
+        self.assertIn("$d added: ch ph", text)
+        self.assertIn("$d added: ch ph", self.run_prover("show", "dum")[0])
+        self.assertNotIn("$d used", text)
+        self.assertNotIn("No spare variable", self.run_prover("init", "dum")[0])
+
+    def test_prover_refuses(self):
+        self.run_prover("init", "dume")
+        before = self.files("dume")
+        for a, b in (("ps", "ph"), ("ph", "ch")):
+            self.reply_dv = [[a, b]]
+            text, code = self.run_prover("apply", "dume", "qed", "{ x }")
+            self.assertEqual(code, 2, text)
+            line = next(l for l in text.splitlines() if l.startswith("REFUSED: $d"))
+            self.assertIn(a, line)
+            self.assertIn(b, line)
+            self.assertIn("find another proof, or stop and report the missing pair", text)
+            self.assertEqual(self.files("dume"), before)
+        self.reply_dv = [["ph", "x"]]           # declared: nothing added, nothing printed
+        text, code = self.run_prover("apply", "dume", "qed", "{ x }")
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("$d added", text)
+
+    def finished(self, label, dv):
+        prover.write(label, "history.json", [])
+        prover.write(label, "state.json", {"theorem": label, "dv": dv, "steps": [
+            {"label": "qed", "expr": "|- x", "ref": "ax-dum", "hyps": []}]})
+        calls = []
+        with unittest.mock.patch.object(mmdb, "compressed_proof", return_value=self.PROOF), \
+                unittest.mock.patch.object(mm, "check", lambda *a, **k: calls.append((a, k)) or sys.exit(1)):
+            self.run_prover("proof", label)
+        self.assertEqual(len(calls), 1)
+        return list(calls[0][1].get("dv", ()))
+
+    def test_prover_passes_pairs_on(self):
+        self.assertEqual(self.finished("dum", [["ph", "ch"]]), [("ch", "ph")])
+        self.assertEqual(self.finished("dume", [["x", "ph"]]), [])
+
+    def test_check_with_pairs(self):
+        path = self.proof_file()
+        text, code = self.out(mm.check, "dum", path)
+        self.assertEqual((code, "== NOT OK" in text), (1, True), text)
+        self.assertEqual(self.solutions(), [])
+        for run in (lambda: mm.check("dum", path, dv=[("ph", "ch")]),
+                    lambda: mm.main(["check", "dum", path, "--dv", "ph,ch"])):
+            text, code = self.out(run)
+            self.assertEqual((code, "== OK" in text), (0, True), text)
+            self.assertIn("dum.dv", text)
+            with open(os.path.join(mmdb.SOLUTIONS, "dum.proof")) as f:
+                sha = hashlib.sha256(f.read().strip().encode()).hexdigest()
+            with open(os.path.join(mmdb.SOLUTIONS, "dum.dv")) as f:
+                self.assertEqual(json.load(f), {"proof_sha256": sha, "dv": [["ch", "ph"]]})
+        with open(os.path.join(mmdb.work_dir("dum"), "check", "check.mm")) as f:
+            copy = f.read()
+        self.assertIn("${ $d ch ph $.\n$( Needs $d ph ch", copy)
+        # no stale pairs: an OK without pairs deletes the .dv (here: the same proof on a lemma needing none)
+        with open(os.path.join(mmdb.DOWNLOADS, "demo.mm"), "w") as f:
+            f.write(MISSION.replace("dum $p", "$d ph ch $. dum $p"))
+        text, code = self.out(mm.check, "dum", path, ())
+        self.assertEqual((code, "== OK" in text), (0, True), text)
+        self.assertEqual(self.solutions(), ["dum.proof"])
+
+    def test_check_refuses(self):
+        path = self.proof_file("wph wph ax-1")
+        os.makedirs(mmdb.SOLUTIONS)
+        with open(os.path.join(mmdb.SOLUTIONS, "keep"), "w") as f:
+            f.write("x")
+        for label, a, b in (("dume", "ph", "ps"), ("dume", "ch", "ph"), ("dum", "ph", "ph")):
+            text, code = self.out(mm.check, label, path, [(a, b)])
+            self.assertEqual(code, 1, text)
+            self.assertIn(f"REFUSED: $d {a} {b}", text)
+            self.assertIn("== NOT OK", text)
+            self.assertNotIn("metamath", text)
+        self.assertIn("pairs a variable with itself", text)
+        self.assertEqual(self.solutions(), ["keep"])
+        text, code = self.out(mm.main, ["check", "dume", path, "--dv", "ph,ps"])
+        self.assertEqual((code, "REFUSED: $d ph ps joins two statement variables" in text), (1, True), text)
+
+    def test_pa_is_gone(self):
+        text, code = self.out(mm.main, ["pa", "tst", "x"])
+        self.assertEqual(code, 1)
+        self.assertIn("mm.py check", text)
+        self.assertFalse(hasattr(mm, "pa"))
+
+
+class SubmitDv(CollabLoopback):
+    """submit with Solutions/<label>.dv."""
+    ready_to_submit = Claims.ready_to_submit
+
+    def setUp(self):
+        super().setUp()
+        self.ready_to_submit()
+        self.replies["POST " + self.ATTEMPTS] = (200, {"attempt": 7, "verdict": "accepted"})
+
+    def write_dv(self, proof="( mp ) AB", dv=(("ch", "ph"),)):
+        with open(os.path.join(mmdb.SOLUTIONS, "tst.dv"), "w") as f:
+            json.dump({"proof_sha256": hashlib.sha256(proof.encode()).hexdigest(), "dv": [list(p) for p in dv]}, f)
+
+    def test_submit_with_pairs(self):
+        self.write_dv()
+        self.replies["GET /api/v1"][1]["submissions"] = {"dv": True, "checkOnly": True}
+        for flags in ((), ("--check-only",)):
+            self.sent.clear()
+            text, err, code = self.run_collab("submit", *flags, "tst")
+            self.assertEqual((err, code), ("", 0), text + err)
+            self.assertEqual(self.requests(), ["GET /api/v1", "POST " + self.ATTEMPTS])
+            body = json.loads(self.sent[-1][3])
+            self.assertEqual((body["dv"], body.get("checkOnly", False)), ([["ch", "ph"]], bool(flags)))
+
+    def test_submit_without_pairs(self):
+        self.replies["GET /api/v1"][1]["submissions"] = {"dv": True}
+        text, err, code = self.run_collab("submit", "tst")
+        self.assertEqual((err, code), ("", 0), text + err)
+        self.assertEqual(self.requests(), ["POST " + self.ATTEMPTS])
+        self.assertNotIn("dv", json.loads(self.sent[-1][3]))
+
+    def test_older_server(self):
+        self.write_dv()
+        for capability in ({}, {"checkOnly": True}, {"dv": 1}):
+            for flags in ((), ("--check-only",)):
+                self.sent.clear()
+                self.replies["GET /api/v1"][1]["submissions"] = capability
+                text, err, code = self.run_collab("submit", "tst", *flags)
+                self.assertNotEqual(code, 0)
+                self.assertIn("this server does not accept $d pairs; nothing was sent", err)
+                self.assertEqual(self.requests(), ["GET /api/v1"])
+
+    def test_stale_pairs(self):
+        self.replies["GET /api/v1"][1]["submissions"] = {"dv": True}
+        for broken in (None, "[1]"):
+            if broken is None:
+                self.write_dv(proof="( mp ) ABC")
+            else:
+                with open(os.path.join(mmdb.SOLUTIONS, "tst.dv"), "w") as f:
+                    f.write(broken)
+            self.sent.clear()
+            text, err, code = self.run_collab("submit", "tst")
+            self.assertNotEqual(code, 0)
+            self.assertIn("Solutions/tst.dv does not belong to Solutions/tst.proof", err)
+            self.assertEqual(self.sent, [])
 
 
 if __name__ == "__main__":

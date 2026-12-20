@@ -15,6 +15,7 @@
     collab.py submit <label> [--usage <json-file>]   submit Solutions/<label>.proof (an accepted proof is final)
     collab.py submit --check-only <label> [--usage <json-file>]   check without recording the lemma as proved
                                          (both send the worksheet Solutions/<label>.mmp if it belongs to the proof)
+                                         (and the $d pairs Solutions/<label>.dv that mm.py check saved with it)
     collab.py attempts                   your submissions
 
 The token is kept in .mmxed-token and is never printed.
@@ -296,6 +297,23 @@ def worksheet(label, proof):
     return None
 
 
+def saved_pairs(label, proof):
+    """The $d pairs mm.py check saved with this proof in Solutions/<label>.dv; [] when there is no such file."""
+    path = os.path.join(mmdb.SOLUTIONS, label + ".dv")
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        ok = isinstance(saved, dict) and isinstance(saved.get("dv"), list) and all(
+            isinstance(p, list) and len(p) == 2 and all(isinstance(n, str) and n for n in p) for p in saved["dv"])
+    except (OSError, UnicodeError, ValueError):
+        ok = False
+    if not ok or saved.get("proof_sha256") != hashlib.sha256(proof.encode()).hexdigest():
+        die(f"Solutions/{label}.dv does not belong to Solutions/{label}.proof; run mm.py check again")
+    return saved["dv"]
+
+
 def submit(*args):
     usage_help = "usage: collab.py submit [--check-only] [--usage <json-file>] <label>"
     check_only, usage_path, labels = False, None, []
@@ -338,9 +356,20 @@ def submit(*args):
         body = {"statementHash": st["statementHash"], "proof": f.read().strip()}
     if usage_path is not None:
         body["usage"] = usage
+    dv = saved_pairs(label, body["proof"])
+    submissions = {}
+    if check_only or dv:
+        submissions = call("GET", "/api/v1").get("submissions") or {}
+        submissions = submissions if isinstance(submissions, dict) else {}
+    # Pairs first: without them the proof cannot pass, whatever else the server lacks.
+    if dv:
+        # An older server ignores the pairs and would check the proof without them.
+        if submissions.get("dv") is not True:
+            die("this server does not accept $d pairs; nothing was sent")
+        body["dv"] = dv
     if check_only:
         # An older server ignores the flag and would record the proof for good.
-        if call("GET", "/api/v1").get("submissions", {}).get("checkOnly") is not True:
+        if submissions.get("checkOnly") is not True:
             die("this server cannot check without recording; nothing was sent")
         body["checkOnly"] = True
     sheet = worksheet(label, body["proof"])

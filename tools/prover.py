@@ -90,9 +90,6 @@ def init(label):
     write(label, "history.json", [])
     write(label, "state.json", {"theorem": label, "steps": steps, "dv": []})
     print(mm.frame_text(db, label))
-    if not s.dummy_dv:
-        print("note: the statement has no $d for variables used only in the proof, so the proof cannot use a new\n"
-              "variable that must be distinct from others (references/rumm.md, \"No spare variable\")")
     show(load(label), all_rows=True)
 
 
@@ -108,14 +105,23 @@ def row(s):
     return f"{s['label']}:{','.join(s['hyps'])}:{s['ref'] or '?'} {s['expr']}"
 
 
+def added(state, db=None):
+    """The $d pairs the proof added to the statement's own: sorted, without declared ones."""
+    if not state.get("dv"):
+        return []
+    label = state["theorem"]
+    return mmdb.added_pairs(db or mmdb.load_area(mmdb.statement(label)["area"]), label, state["dv"])
+
+
 def show(state, all_rows=False):
     rows = [s for s in state["steps"] if all_rows or s["ref"] is None]
     for s in rows:
         print(row(s))
     if not all_rows:
         print(f"finished rows left out: {len(state['steps']) - len(rows)} (--all prints them)")
-    if state["dv"]:
-        print("$d used:", " ".join(f"{a},{b}" for a, b in state["dv"]))
+    pairs = added(state)
+    if pairs:
+        print("$d added:", ", ".join(f"{a} {b}" for a, b in pairs))
     goals = [s["label"] for s in state["steps"] if s["ref"] is None]
     print("OPEN:", ", ".join(goals) or "none", "| UNBOUND:", " ".join(unbound(state)) or "none")
     if finished(state):
@@ -124,7 +130,7 @@ def show(state, all_rows=False):
 
 def apply(label, goal, tactic, all_rows=False):
     state = load(label)
-    req = {"method": "apply", "state": state, "goal": goal, "tactic": tactic}
+    req = {"method": "apply", "state": state, "goal": goal, "tactic": tactic, "adopt_dv": True}
     if os.environ.get("RUMM_LIBRARY"):
         req["library"] = os.path.abspath(os.path.expanduser(os.environ["RUMM_LIBRARY"]))
     r = rumm(mmdb.statement(label)["area"], req)
@@ -132,6 +138,16 @@ def apply(label, goal, tactic, all_rows=False):
         print("warning:", w)
     if not r["ok"]:
         print(f"FAILED ({r['error']['kind']}): {r['error']['message']}")
+        sys.exit(2)
+    db = mmdb.load_area(mmdb.statement(label)["area"])
+    before = {mmdb.pair(a, b) for a, b in state.get("dv", [])}
+    new = sorted({mmdb.pair(a, b) for a, b in r["state"].get("dv", [])} - before)
+    forbidden = [(a, b, kind) for a, b in new for kind in [mmdb.dv_kind(db, label, a, b)]
+                 if kind in ("self", "statement")]
+    if forbidden:
+        for a, b, kind in forbidden:
+            print(mmdb.refusal(a, b, kind))
+        print("find another proof, or stop and report the missing pair; the state is unchanged")
         sys.exit(2)
     write(label, "history.json", history(label) + [{"goal": goal, "tactic": tactic, "state": state}])
     write(label, "state.json", r["state"])
@@ -176,7 +192,7 @@ def proof(label):
     with open(path(label, "prover.proof"), "w") as f:
         f.write(text + "\n")
     print(text)
-    mm.check(label, path(label, "prover.proof"))       # exits if the proof is not OK
+    mm.check(label, path(label, "prover.proof"), dv=added(state))       # exits if the proof is not OK
     solution = os.path.join(mmdb.SOLUTIONS, label)
     with open(solution + ".proof") as f:
         saved = f.read()

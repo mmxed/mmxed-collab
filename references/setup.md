@@ -8,12 +8,12 @@ What it builds goes into `.tools/`; nothing is installed elsewhere. Name the too
 `doctor` reports two things separately: **checking** needs `metamath` and `metamath-knife`, and
 **proving** needs `rumm`. It exits 0 only if both are ready. So a partial setup without rumm ends with
 exit code 1 and `proving: NOT ready`, even though what you asked for was built: you can still check
-proofs and use metamath's proof assistant. `doctor` also says whether a sign-in token is stored. It
+proofs. `doctor` also says whether a sign-in token is stored. It
 does not contact the server, so the token may have expired, and it does not affect the exit code.
 
 | Program | Needed for | Built from | Needs |
 |---|---|---|---|
-| `metamath` | checking, the proof assistant | [metamath-exe](https://github.com/metamath/metamath-exe) | git, a C compiler |
+| `metamath` | checking | [metamath-exe](https://github.com/metamath/metamath-exe) | git, a C compiler |
 | `metamath-knife` | checking | [metamath-knife](https://github.com/metamath/metamath-knife) v0.3.9 (not on crates.io) | git, Rust |
 | `rumm` | `tools/prover.py` | [tirix/rumm](https://github.com/tirix/rumm) at a pinned commit | git, Rust |
 

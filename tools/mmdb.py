@@ -125,6 +125,45 @@ class Database:
         return sorted(s.floats + s.hyps, key=self.seq.get)
 
 
+def statement_variables(db, label):
+    """The variables of the conclusion and of the $e hypotheses in scope at `label` (as `_frame` sees them)."""
+    s = db.stmts[label]
+    used = set(s.expr)
+    for h in s.hyps:
+        used.update(db.stmts[h].expr)
+    return {v for v in used if v in db.floats}
+
+
+def pair(a, b):
+    """A $d pair written with its two names sorted."""
+    return (a, b) if a <= b else (b, a)
+
+
+def dv_kind(db, label, a, b):
+    """The pair rule for $d pairs a proof may add to `label`:
+    "self" (a variable with itself) and "statement" (two variables of the statement, which would weaken it)
+    are forbidden; "declared" is already in the statement's scope and adds nothing; "added" is a pair with a
+    proof-only variable. Whether the names are active variables is left to the validators."""
+    if a == b:
+        return "self"
+    s = db.stmts[label]
+    if pair(a, b) in set(map(tuple, s.dv)) | set(map(tuple, s.dummy_dv)):
+        return "declared"
+    if {a, b} <= statement_variables(db, label):
+        return "statement"
+    return "added"
+
+
+def refusal(a, b, kind):
+    return f"REFUSED: $d {a} {b} " + ("pairs a variable with itself" if kind == "self"
+                                      else "joins two statement variables")
+
+
+def added_pairs(db, label, pairs):
+    """The pairs that are neither declared nor forbidden, normalised: sorted names, deduplicated, sorted."""
+    return sorted({pair(a, b) for a, b in pairs if dv_kind(db, label, a, b) == "added"})
+
+
 def area_files(area):
     base, collector = os.path.join(DOWNLOADS, "set.mm"), os.path.join(DOWNLOADS, f"{check_label(area)}.mm")
     for p in (base, collector):

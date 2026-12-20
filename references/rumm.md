@@ -62,15 +62,22 @@ is complete only when none are left.
 - On a goal with a metavariable, `!` takes the first hypothesis that fits and does not try others.
   Fix the metavariable first if that is the wrong one.
 
-## No spare variable
+## Missing `$d` pairs
 
-Only the variables in the statement's `$d` list can serve as new bound variables, and you cannot
-add to it: you submit only a proof. When a route asks for one that is not there:
+A new bound variable used only in the proof may need a `$d` pair that the statement does not
+declare. Such pairs with a proof-only variable are added for you: `prover.py apply` asks rumm to
+adopt them, `show` lists them as `$d added: a b`, and `prover.py proof` checks the proof with them
+and saves them in `Solutions/<label>.dv`, which `collab.py submit` sends with the proof.
 
-1. Use again a variable that an earlier step has already eliminated.
+A pair between two statement variables (including a variable that occurs only in a `$e`
+hypothesis) would weaken the theorem, so `apply` refuses the step with `REFUSED: $d a b` and leaves
+the state unchanged. Then:
+
+1. Find another proof: use again a variable that an earlier step has already eliminated, or a
+   fresh variable that occurs nowhere in the statement.
 2. Look for a form of the theorem that needs fewer `$d` conditions. In `set.mm` its label often
    ends in `f`, with `F/` or `F/_` hypotheses instead: `evth2f` for `evth2`.
-3. If neither works, the statement lacks a `$d` condition: stop and report which pair is missing.
+3. If neither works, stop and report which pair between statement variables is missing.
 
 ## Your own tactics
 
