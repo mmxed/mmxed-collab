@@ -54,6 +54,9 @@ name if they have set one.
 other users' are left out. Without one, every claimed lemma is left out and counted. A token that is
 not valid gets status 401. A server without `claimedByOthers` in the reply lists every claimed lemma.
 
+Each task's `unprovedDeps` lists the mission lemmas it cites that are not `grounded`; tasks with none
+come first. Lemmas that are already proved, `conditional` ones included, are not tasks.
+
 The mission reports have `openTasks`, which leaves out all claimed lemmas, and `claimedTasks`.
 
 These refusals have status 409:

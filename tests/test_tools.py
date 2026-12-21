@@ -480,6 +480,11 @@ class Claims(CollabLoopback):
                 self.assertTrue(lines[2].startswith(last), lines[2])
             self.assertEqual([(path, auth) for _, path, auth, _ in self.sent], [(self.TASKS, "Bearer secret")])
 
+    def test_tasks_name_the_unproved_lemmas_they_build_on(self):
+        self.replies["GET " + self.TASKS] = (200, {"claimedByOthers": 0, "tasks": [
+            {**self.TASK, "unprovedDeps": []}, {**self.TASK, "unprovedDeps": ["a", "b"]}]})
+        self.assertEqual(self.run_collab("tasks", "demo")[0].splitlines(), [self.LINE, f"{self.LINE}  (builds on unproved: a, b)"])
+
     def test_tasks_without_a_sign_in(self):
         os.remove(collab.TOKEN)
         self.replies["GET " + self.TASKS] = (200, {"tasks": [self.TASK], "claimedByOthers": 2})

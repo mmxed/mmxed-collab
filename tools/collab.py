@@ -490,7 +490,8 @@ def tasks(area):
     for t in r["tasks"]:
         c = t.get("claim")
         mark = "" if not c else claimed_by(c) if claimed is None else f"yours until {local_time(c['expires'])}"
-        print(f"{t['label']:16} {t.get('steps_pred') or '?':>9}  {t['title']}" + (f"  [{mark}]" if mark else ""))
+        print(f"{t['label']:16} {t.get('steps_pred') or '?':>9}  {t['title']}" + (f"  [{mark}]" if mark else "")
+              + (f"  (builds on unproved: {', '.join(t['unprovedDeps'])})" if t.get("unprovedDeps") else ""))
     if claimed:
         # Without a sign-in the server cannot tell which claims are the user's own.
         who = "claimed by others" if signed_in else "claimed"

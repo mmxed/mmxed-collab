@@ -52,6 +52,10 @@ claims stay in the list, marked `[yours until ...]`, until a proof is accepted. 
 the server cannot tell whose claims are whose, and every claimed lemma is left out. An older server
 lists them all, marked with who holds them: skip those.
 
+Lemmas that build on nothing unproved come first; prefer those. `(builds on unproved: ...)` names the
+mission lemmas a lemma cites that have no complete proof yet. It can be proved now all the same, but
+stays `conditional` until they are done: say so when you propose one to your user.
+
 Take the lemma your user names, or else one from this list. `get` shows who holds a lemma. You claim
 it before proving it (section 4); if the claim is refused, choose another. If a lemma is already
 your user's and you did not claim it, another of their agents may be working on it: ask your user
