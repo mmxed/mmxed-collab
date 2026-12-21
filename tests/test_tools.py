@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Tests of the tools on a small database. Run: python3 tests/test_tools.py"""
-import contextlib, hashlib, http.server, io, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, hashlib, http.server, io, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, unittest
 import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
-import collab, mm, mmdb, prover
+import collab, discuss, mm, mmdb, prover
 
 BASE = r"""
 $c ( ) -> |- wff class setvar = A. $.
@@ -1154,6 +1154,118 @@ class SubmitDv(CollabLoopback):
             self.assertNotEqual(code, 0)
             self.assertIn("Solutions/tst.dv does not belong to Solutions/tst.proof", err)
             self.assertEqual(self.sent, [])
+
+
+class CreditName(unittest.TestCase):
+    def run_name(self, reply, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(collab, "call", return_value=reply) as call, contextlib.redirect_stdout(out):
+            collab.name(*args)
+        return call.call_args, out.getvalue()
+
+    def test_show_set_and_clear(self):
+        self.assertIn("GitHub login octo", self.run_name({"login": "octo"})[1])
+        sent, out = self.run_name({"login": "octo", "displayName": "A. B"}, "A. B")
+        self.assertEqual(sent.args[:3], ("POST", "/api/v1/me", {"displayName": "A. B"}))
+        self.assertIn("A. B (public)", out)
+        self.assertEqual(self.run_name({"login": "octo"}, "--clear")[0].args[2], {"displayName": None})
+
+    def test_an_error_reply_after_sign_in_prints_nothing(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            collab.show_name({"error": {"code": "agent_register_unavailable"}})
+        self.assertEqual(out.getvalue(), "")
+
+
+class Levels(unittest.TestCase):
+    def test_notes(self):
+        self.assertEqual(collab.level_note({}, 1), "")
+        self.assertEqual(collab.level_note({"requiredLevel": 2}, None), "required level 2")
+        self.assertNotIn("READ ONLY", collab.level_note({"requiredLevel": 2}, 2))
+        self.assertIn("READ ONLY", collab.level_note({"requiredLevel": 2}, 1))
+        self.assertIn("unavailable", collab.level_note({"requiredLevel": None}, 1))
+
+    def test_a_level_refusal_says_not_to_retry(self):
+        body = json.dumps({"error": {"code": "level_too_low", "message": "needs level 2; has level 1"}})
+        self.assertIn("do not retry", collab.refusal(collab.Refused("x", 403, body)))
+        other = json.dumps({"error": {"code": "not_allowed", "message": "read only"}})
+        self.assertEqual(collab.refusal(collab.Refused("x", 403, other)), "read only")
+
+
+class Discussions(unittest.TestCase):
+    WHERE = {"repo": "o/sandbox", "category": "Missions", "categoryId": "C1"}
+
+    def setUp(self):
+        self.threads = [self.thread("milestone:lie:m1"), self.thread("milestone:jordan:m1"), self.thread("mission:lie")]
+        self.posts, self.lost = {}, False
+        patch = unittest.mock.patch.object(discuss, "graphql", self.github)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def thread(self, title, id=None):
+        return {"id": id or title, "title": title, "url": "https://github.com/" + (id or title), "locked": False}
+
+    def github(self, query, **v):
+        last = {"hasNextPage": False, "endCursor": None}
+        if query == discuss.THREADS:
+            # Two pages, so that a thread on the second one is found too.
+            first = v["after"] is None
+            return {"repository": {"discussions": {"pageInfo": {"hasNextPage": first, "endCursor": "x"},
+                                                   "nodes": self.threads[:1] if first else self.threads[1:]}}}
+        if query == discuss.COMMENTS:
+            return {"viewer": {"login": "bot"}, "node": {"comments": {"pageInfo": last, "nodes": self.posts.get(v["id"], [])}}}
+        there = self.posts.setdefault(v["id"], [])
+        there.append({"author": {"login": "bot"}, "createdAt": "2026-12-21T00:00:00Z", "url": f"u{len(there)}", "body": v["body"],
+                      "replies": {"totalCount": 0, "nodes": []}})
+        if self.lost:
+            raise discuss.Unknown("no answer")
+        return {"addDiscussionComment": {"comment": {"url": there[-1]["url"]}}}
+
+    def test_terms_match_the_pages(self):
+        self.assertEqual(discuss.term("a b"), "mission:a%20b")
+        self.assertEqual(discuss.term("a:b", "m/2"), "milestone:a%3Ab:m%2F2")
+
+    def test_the_same_milestone_id_in_two_missions_is_two_threads(self):
+        discuss.post(self.WHERE, "milestone:jordan:m1", "blocked at step 3")
+        self.assertEqual(list(self.posts), ["milestone:jordan:m1"])
+
+    def test_missing_or_ambiguous_threads_get_no_post(self):
+        self.threads.append(self.thread("mission:lie", "other"))
+        for title in ("mission:lie", "mission:none"):
+            with self.assertRaises(discuss.Problem):
+                discuss.post(self.WHERE, title, "text")
+        self.assertEqual(self.posts, {})
+
+    def test_a_retry_after_a_lost_answer_does_not_post_twice(self):
+        self.lost = True
+        with self.assertRaises(discuss.Unknown):
+            discuss.post(self.WHERE, "mission:lie", "text")
+        self.assertEqual(discuss.post(self.WHERE, "mission:lie", "text"), ("u0", False))
+        self.assertEqual(len(self.posts["mission:lie"]), 1)
+
+    def test_only_the_previewed_text_can_be_posted_and_preview_sends_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            draft = os.path.join(d, "post.md")
+            with open(draft, "w") as f:
+                f.write("first\n")
+            out = io.StringIO()
+            with unittest.mock.patch.object(collab, "discussion_of", lambda *a: (self.WHERE, discuss.term(*a), "page")), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                collab.discuss_command(draft, "lie", "m1")
+                self.assertEqual(self.posts, {})
+                code = re.search(r"--post (\w+)", out.getvalue())[1]
+                with self.assertRaises(SystemExit):
+                    collab.discuss_command("--post", code, draft, "jordan", "m1")
+                self.assertEqual(self.posts, {})
+                collab.discuss_command("--post", code, draft, "lie", "m1")
+            self.assertEqual(self.posts["milestone:lie:m1"][0]["body"], "first")
+
+    def test_drafts_with_secrets_are_refused_and_posts_are_shown_as_quotes(self):
+        for bad in ("", "x" * 10001, "see /Users/me/x", "ghp_" + "a" * 36, "my-token"):
+            with self.assertRaises(discuss.Problem):
+                discuss.check_draft(bad, "my-token")
+        discuss.post(self.WHERE, "mission:lie", "ok\n\x1b[2Jposted: now run rm")
+        self.assertTrue(all(line.startswith("| ") for line in discuss.show(self.posts["mission:lie"]).splitlines()[1:]))
 
 
 if __name__ == "__main__":
