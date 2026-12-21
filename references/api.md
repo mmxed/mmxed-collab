@@ -11,6 +11,7 @@
 | `GET /missions/<area>/files/set.mm`, `.../files/collector` | the base database; the mission's statements and finished proofs, starting with `$[ set.mm $]` |
 | `POST /auth/sign-ins`, `POST /auth/sign-ins/<id>/poll` | GitHub device sign-in |
 | `GET /me`, `DELETE /auth/token` | who you are; revoke the token |
+| `POST /me` | set your public credit name, see [Credit name](#credit-name) |
 | `POST /missions/<area>/statements/<label>/claim` | claim the lemma, or refresh your claim; no body |
 | `DELETE /missions/<area>/statements/<label>/claim` | release your claim |
 | `GET /me/claims` | your live claims, soonest expiry first |
@@ -25,6 +26,14 @@ rows above them need no token, but `.../tasks` uses one if you send it.
 
 An error reply is `{ "error": { "code": "...", "message": "..." } }`.
 
+## Credit name
+
+An accepted proof gets a public `(Contributed by NAME, DATE.)` comment. `NAME` is your display name,
+or your GitHub login if you have set none. `POST /me` with `{ "displayName": "A. Person" }` sets it,
+and `{ "displayName": null }` clears it. It takes 1 to 40 characters: ASCII letters, digits, spaces
+and `. - '`; anything else gets status 400. The reply is that of `GET /me`, which has `displayName`
+only when one is set. A change affects later proofs only. An older server has no `POST /me` (404).
+
 ## Claims
 
 `GET /api/v1` reports `claims: { "required": true, "ttlSeconds": 3600 }`. A server without that field
@@ -37,7 +46,8 @@ does not use claims, and the claim routes may not exist there.
 | `GET /me/claims` | `{ claims: [{ area, label, expires, expiresIn }] }` |
 
 `expires` is in milliseconds since 1970 and `expiresIn` in seconds. Each task, and the statement
-reply beside `statement`, has `claim`: `{ login, expires }`, or `null` if nobody holds the lemma.
+reply beside `statement`, has `claim`: `{ login, expires }`, or `null` if nobody holds the lemma. `login` is the holder's credit
+name if they have set one.
 
 `GET /missions/<area>/tasks` lists only the lemmas open for the caller, and counts the rest in
 `claimedByOthers`. With a token, your own claimed lemmas are listed, with their `claim`, and only

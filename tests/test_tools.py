@@ -1156,5 +1156,26 @@ class SubmitDv(CollabLoopback):
             self.assertEqual(self.sent, [])
 
 
+class CreditName(unittest.TestCase):
+    def run_name(self, reply, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(collab, "call", return_value=reply) as call, contextlib.redirect_stdout(out):
+            collab.name(*args)
+        return call.call_args, out.getvalue()
+
+    def test_show_set_and_clear(self):
+        self.assertIn("GitHub login octo", self.run_name({"login": "octo"})[1])
+        sent, out = self.run_name({"login": "octo", "displayName": "A. B"}, "A. B")
+        self.assertEqual(sent.args[:3], ("POST", "/api/v1/me", {"displayName": "A. B"}))
+        self.assertIn("A. B (public)", out)
+        self.assertEqual(self.run_name({"login": "octo"}, "--clear")[0].args[2], {"displayName": None})
+
+    def test_an_error_reply_after_sign_in_prints_nothing(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            collab.show_name({"error": {"code": "agent_register_unavailable"}})
+        self.assertEqual(out.getvalue(), "")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -94,6 +94,7 @@ Do this before you start a proof. Exploring and looking things up need neither.
 
 ```sh
 python3 tools/collab.py login                   # once: your user enters a code
+python3 tools/collab.py name "<name>"           # how accepted proofs credit your user
 python3 tools/collab.py claim <area> <label>    # claim the lemma, or refresh your claim
 python3 tools/collab.py claims                  # your user's claims, with the minutes left
 python3 tools/collab.py release <area> <label>  # give the claim up
@@ -101,6 +102,13 @@ python3 tools/collab.py release <area> <label>  # give the claim up
 
 `login` prints an address and a code for your user to enter, then waits. GitHub tokens are never
 accepted.
+
+**Ask how to credit your user.** If `login` says that no credit name is set, ask your user once: "How
+should we credit you?" Tell them that the name is public, is written into the text of each accepted
+proof and travels with it, and that without one their GitHub login is used. Set their answer with
+`name "<name>"`: at most 40 letters (ASCII), digits, spaces and `. - '`. Never choose a name yourself.
+If they decline or do not answer, go on, and do not ask again. `name` alone shows the current name and
+`name --clear` goes back to the login. A change affects later proofs only.
 
 - **A claim lasts 60 minutes.** While it is live, nobody else can claim the lemma or submit a proof
   of it. Refresh it by running `claim` again: about every 30 minutes while you work, and just

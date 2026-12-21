@@ -5,6 +5,7 @@
     collab.py version                    is this clone up to date with its git repository?
     collab.py login                      sign in through GitHub (a person enters a code)
     collab.py me | logout                who is signed in; revoke the token
+    collab.py name [<name> | --clear]    show, set or clear the public name that accepted proofs credit
     collab.py missions                   report on all missions
     collab.py report <area> [<label>]    report on a mission or a lemma
     collab.py tasks <area>               lemmas open for you: your own claims are marked, others' are left out
@@ -154,12 +155,37 @@ def login():
             with os.fdopen(fd, "w") as f:
                 f.write(r["token"] + "\n")
             print("signed in; the token is stored in .mmxed-token")
+            show_name(call("GET", "/api/v1/me", auth=True, fail=False))
             return
         state = r.get("code") or (r.get("error") or {}).get("code")
         if state not in ("authorization_pending", "slow_down", "github_unavailable"):
             die(f"sign-in failed: {state}")
         wait = r.get("interval", wait)
     die("the code was not entered in time; run login again")
+
+
+def show_name(me):
+    """The public name on accepted proofs. Prints nothing if `me` is an error reply."""
+    if me.get("displayName"):
+        print(f"your user's accepted proofs are credited to: {me['displayName']} (public)")
+    elif me.get("login"):
+        print(f"no credit name is set: accepted proofs will publicly name the GitHub login {me['login']}\n"
+              "ask your user how they want to be credited; to set it: python3 tools/collab.py name \"<name>\"")
+
+
+def name(new=None):
+    """Show, set or (--clear) clear the name written on the user's later accepted proofs."""
+    if new is None:
+        return show_name(call("GET", "/api/v1/me", auth=True))
+    if new.startswith("--") and new != "--clear":
+        die(f"unknown option {new}; to go back to the GitHub login, use --clear")
+    try:
+        me = call("POST", "/api/v1/me", {"displayName": None if new == "--clear" else new}, auth=True, refusals=True)
+    except Refused as e:
+        if e.status == 404:
+            die("this server cannot store a credit name; it credits the GitHub login")
+        die(e.message or e)
+    show_name(me)
 
 
 def get(area, label):
@@ -436,7 +462,7 @@ def logout():
 def main(a):
     show = lambda path: print(json.dumps(call("GET", path, auth=True), indent=1))
     cmds = {"server": (set_server, 1, 1), "version": (version, 0, 0), "login": (login, 0, 0),
-            "me": (lambda: show("/api/v1/me"), 0, 0), "logout": (logout, 0, 0), "missions": (report, 0, 0),
+            "me": (lambda: show("/api/v1/me"), 0, 0), "name": (name, 0, 1), "logout": (logout, 0, 0), "missions": (report, 0, 0),
             "report": (report, 1, 2), "tasks": (tasks, 1, 1), "get": (get, 2, 2), "submit": (submit, 0, sys.maxsize),
             "claim": (claim, 2, 2), "release": (release, 2, 2), "claims": (claims, 0, 0),
             "attempts": (lambda: show("/api/v1/me/attempts"), 0, 0)}
