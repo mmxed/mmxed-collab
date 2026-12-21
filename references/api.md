@@ -69,6 +69,19 @@ These refusals have status 409:
 A submission without your own live claim is refused before the proof is checked, unless it is
 check-only.
 
+## Levels
+
+`GET /me` has the account's `level` and, where the server limits submissions, `limits.submitsPerHour`.
+Missions, tasks, statements and reports have the mission's `requiredLevel`. It is `null` when the
+server's setting is wrong, and absent on a server without mission levels. Reading needs no level.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `level_too_low` | 403 | claim or submit: your level is below the mission's; the error has `level` and `requiredLevel` |
+| `mission_level_unavailable` | 503 | claim or submit: `requiredLevel` is `null` |
+| `not_allowed` | 403 | the account is not on the server's list of submitters, whatever its level |
+| `rate_limited` | 429 | too many submissions this hour; see `Retry-After` |
+
 ## Submissions
 
 The body of a submission is JSON:

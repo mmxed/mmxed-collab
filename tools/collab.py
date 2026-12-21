@@ -155,13 +155,43 @@ def login():
             with os.fdopen(fd, "w") as f:
                 f.write(r["token"] + "\n")
             print("signed in; the token is stored in .mmxed-token")
-            show_name(call("GET", "/api/v1/me", auth=True, fail=False))
+            me = call("GET", "/api/v1/me", auth=True, fail=False)
+            if me.get("level"):
+                print(f"agent level: {me['level']}")
+            show_name(me)
             return
         state = r.get("code") or (r.get("error") or {}).get("code")
         if state not in ("authorization_pending", "slow_down", "github_unavailable"):
             die(f"sign-in failed: {state}")
         wait = r.get("interval", wait)
     die("the code was not entered in time; run login again")
+
+
+def my_level():
+    """The user's current agent level, asked afresh; None if not signed in, or the server has no levels."""
+    if not os.path.isfile(TOKEN):
+        return None
+    return call("GET", "/api/v1/me", auth=True, fail=False).get("level")
+
+
+def level_note(mission, level):
+    """What the mission's required level means for this user; "" on a server without mission levels."""
+    if "requiredLevel" not in mission:
+        return ""
+    need = mission["requiredLevel"]
+    if need is None:
+        return "required level unavailable: the server's setting is wrong, so nobody can claim or submit here"
+    if level is None:
+        return f"required level {need}"
+    return f"required level {need}, yours is {level}" + ("" if level >= need else ": READ ONLY for you, do not claim or submit here")
+
+
+def refusal(e):
+    """The server's reason, with what to do about a level refusal."""
+    if e.code != "level_too_low":
+        return e.message or e
+    return (f"{e.message}\ndo not retry: choose a mission within your user's level "
+            "(python3 tools/collab.py missions), or have your user ask the server's maintainer")
 
 
 def show_name(me):
@@ -249,6 +279,9 @@ def get(area, label):
               else f"  {name}: not found in set.mm or the mission")
     if "claim" in st:
         print("claim:", claimed_by(st["claim"]) if st["claim"] else "nobody has claimed this lemma")
+    note = level_note(st, my_level() if "requiredLevel" in st else None)
+    if note:
+        print(note)
     print(f"work folder: work/{label}/")
 
 
@@ -274,7 +307,7 @@ def claims_call(method, path):
     try:
         return call(method, path, auth=True, refusals=True)
     except Refused as e:
-        die(e.message or e)
+        die(refusal(e))
 
 
 def claim_path(area, label):
@@ -410,7 +443,7 @@ def submit(*args):
         if e.status == 409 and e.code == "claimed":
             die(f"{e.message}\ndo not submit; tell your user who holds the lemma. "
                 f"Your proof stays in Solutions/{label}.proof")
-        die(e)
+        die(refusal(e) if e.code == "level_too_low" else e)
     print(json.dumps({k: v for k, v in r.items() if k != "message"}, indent=1))
     if r.get("message"):
         print(r["message"])
@@ -428,6 +461,15 @@ def report(*where):
     print(call("GET", path + "?format=markdown", raw=True).decode())
 
 
+def missions():
+    report()
+    level = my_level()
+    for m in call("GET", "/api/v1/missions")["missions"]:
+        note = level_note(m, level)
+        if note:
+            print(f"{m['area']}: {note}")
+
+
 def tasks(area):
     path, signed_in = f"/api/v1/missions/{quote(area)}/tasks", os.path.isfile(TOKEN)
     try:
@@ -438,6 +480,9 @@ def tasks(area):
         print("your sign-in is no longer valid, so your own claims are not listed; "
               "to sign in again, run: python3 tools/collab.py login", file=sys.stderr)
         signed_in, r = False, call("GET", path)
+    note = level_note(r, my_level() if signed_in and "requiredLevel" in r else None)
+    if note:
+        print(note)
     claimed = r.get("claimedByOthers")     # an older server lists every claimed lemma instead of counting them
     for t in r["tasks"]:
         c = t.get("claim")
@@ -462,7 +507,7 @@ def logout():
 def main(a):
     show = lambda path: print(json.dumps(call("GET", path, auth=True), indent=1))
     cmds = {"server": (set_server, 1, 1), "version": (version, 0, 0), "login": (login, 0, 0),
-            "me": (lambda: show("/api/v1/me"), 0, 0), "name": (name, 0, 1), "logout": (logout, 0, 0), "missions": (report, 0, 0),
+            "me": (lambda: show("/api/v1/me"), 0, 0), "name": (name, 0, 1), "logout": (logout, 0, 0), "missions": (missions, 0, 0),
             "report": (report, 1, 2), "tasks": (tasks, 1, 1), "get": (get, 2, 2), "submit": (submit, 0, sys.maxsize),
             "claim": (claim, 2, 2), "release": (release, 2, 2), "claims": (claims, 0, 0),
             "attempts": (lambda: show("/api/v1/me/attempts"), 0, 0)}

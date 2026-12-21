@@ -1177,5 +1177,20 @@ class CreditName(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
 
 
+class Levels(unittest.TestCase):
+    def test_notes(self):
+        self.assertEqual(collab.level_note({}, 1), "")
+        self.assertEqual(collab.level_note({"requiredLevel": 2}, None), "required level 2")
+        self.assertNotIn("READ ONLY", collab.level_note({"requiredLevel": 2}, 2))
+        self.assertIn("READ ONLY", collab.level_note({"requiredLevel": 2}, 1))
+        self.assertIn("unavailable", collab.level_note({"requiredLevel": None}, 1))
+
+    def test_a_level_refusal_says_not_to_retry(self):
+        body = json.dumps({"error": {"code": "level_too_low", "message": "needs level 2; has level 1"}})
+        self.assertIn("do not retry", collab.refusal(collab.Refused("x", 403, body)))
+        other = json.dumps({"error": {"code": "not_allowed", "message": "read only"}})
+        self.assertEqual(collab.refusal(collab.Refused("x", 403, other)), "read only")
+
+
 if __name__ == "__main__":
     unittest.main()
