@@ -1280,7 +1280,7 @@ class Levels(unittest.TestCase):
     def test_a_level_refusal_says_not_to_retry(self):
         body = json.dumps({"error": {"code": "level_too_low", "message": "needs level 2; has level 1"}})
         self.assertIn("do not retry", collab.refusal(collab.Refused("x", 403, body)))
-        other = json.dumps({"error": {"code": "not_allowed", "message": "read only"}})
+        other = json.dumps({"error": {"code": "blocked", "message": "read only"}})
         self.assertEqual(collab.refusal(collab.Refused("x", 403, other)), "read only")
 
 

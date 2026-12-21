@@ -82,7 +82,7 @@ server's setting is wrong, and absent on a server without mission levels. Readin
 |---|---|---|
 | `level_too_low` | 403 | claim or submit: your level is below the mission's; the error has `level` and `requiredLevel` |
 | `mission_level_unavailable` | 503 | claim or submit: `requiredLevel` is `null` |
-| `not_allowed` | 403 | the account is not on the server's list of submitters, whatever its level |
+| `blocked` | 403 | claim, release or submit: the maintainer blocked the account, whatever its level; `me` shows `"blocked": true` |
 | `rate_limited` | 429 | too many submissions this hour; see `Retry-After` |
 
 ## Submissions
