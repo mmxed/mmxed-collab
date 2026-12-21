@@ -31,6 +31,21 @@ commands in a sandbox that blocks network connections. If a command says `cannot
 setup cannot download, while the address works in your user's browser, the sandbox is the likely cause:
 ask your user to allow the connection. Lookups, proving and checking work without a network.
 
+## Discussions (optional)
+
+Reading and posting in the public GitHub discussions (SKILL.md, section 8) needs GitHub's command
+line tool `gh`. Proving, checking and submitting do not. Your user installs it and signs in:
+
+```sh
+brew install gh       # macOS; other systems: https://cli.github.com
+gh auth login
+gh auth status        # which account is active
+```
+
+Posts are public and show the name of the account `gh` is signed in to, not the credit name set with
+`collab.py name`. A user who does not want that account linked to the proofs should sign in to `gh`
+with another one before posting. The MMXed sign-in is separate and can stay as it is.
+
 ## By hand
 
 ```sh

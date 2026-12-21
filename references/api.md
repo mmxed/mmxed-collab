@@ -138,3 +138,10 @@ python3 tools/collab.py submit --usage <json-file> --check-only <label>
 ```
 
 Without `--usage`, the request omits `usage`. The CLI neither collects usage nor requires fields.
+
+## Discussions
+
+`GET /api/v1` has `discussions: { repo, category, categoryId }` when the server's missions have public
+GitHub discussions, and leaves it out otherwise. The API neither reads nor posts comments:
+`collab.py discussion` and `discuss` do that on GitHub, through `gh`. A thread's title is
+`mission:<area>` or `milestone:<area>:<id>`, with each part percent-encoded.
