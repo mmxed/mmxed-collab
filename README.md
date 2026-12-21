@@ -35,6 +35,7 @@ gives you.
 | `tools/collab.py` | the server: sign in, reports, fetch a lemma, claim it, submit |
 | `tools/mm.py` | look up statements and proofs, check a proof |
 | `tools/prover.py` | build a proof one tactic at a time with rumm |
+| `tactics/mission.rmm` | shared rumm tactics for mission proofs |
 | `tests/` | tests of the tools: `python3 tests/test_tools.py` |
 | `downloads/` | the mission's files (not committed) |
 | `work/<label>/` | the agent's working files for a lemma (not committed) |

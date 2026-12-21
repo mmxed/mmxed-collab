@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Look up statements and proofs, and check a proof.
 
-    mm.py doctor                         is this clone ready to check, to prove, and signed in?
-    mm.py frame [--save] <label>...      a statement with its hypotheses, in order, and its $d
+    mm.py doctor [--online]              check local tools and optionally verify the saved token
+    mm.py frame [--save] <label>...      statement, ordered hypotheses, rumm $f labels and $d
     mm.py search [--labels] '<text>'     statements containing the text (or labels, with *)
+    mm.py search --shape '<expression>'  whole conclusion without |-, optional ... for any token span
     mm.py proof <label>                  the finished proof of a statement, step by step
     mm.py check <label> [<proof-file>] [--dv <a>,<b>]...
                                          verify a proof with metamath and metamath-knife
@@ -35,8 +36,34 @@ def tool(name, required=True):
     return os.path.abspath(found) if found else None
 
 
-def doctor():
+def sign_in_status(online):
     import collab       # here, because collab imports this module
+    if not os.path.isfile(collab.TOKEN):
+        return "no token is stored; to sign in, run: python3 tools/collab.py login", False
+    if not online:
+        return "a token is stored (not checked with the server)", False
+    if not os.path.isfile(collab.SERVER):
+        return "token unchecked (no saved server)", False
+    try:
+        with open(collab.SERVER) as f:
+            saved = collab.base_address(f.read())
+        if not saved or collab.base_address(os.environ.get("MMXED") or saved) != saved:
+            return "token unchecked (server differs from saved address)", False
+        me = collab.call("GET", "/api/v1/me", auth=True, refusals=True, timeout=5)
+    except collab.Refused as e:
+        if e.status == 401:
+            return "token rejected; run: python3 tools/collab.py login", False
+        return f"token unchecked (HTTP {e.status})", False
+    except SystemExit:  # collab.call reports connection failures on stderr
+        return "token unchecked (could not contact server)", False
+    except (OSError, ValueError):
+        return "token unchecked (read or response error)", False
+    if isinstance(me, dict) and me.get("login"):
+        return "token accepted", True
+    return "token unchecked (unexpected response)", False
+
+
+def doctor(online=False):
     found = {name: tool(name, required=False) for name in ("metamath", "metamath-knife", "rumm")}
     for name, path in found.items():
         print(f"{name:15} {path or 'not found'}")
@@ -45,11 +72,11 @@ def doctor():
         missing = [name for name in names if not found[name]]
         print(f"{what + ':':15} " + (f"NOT ready, without {' and '.join(missing)}" if missing else "ready"))
         ready = ready and not missing
-    print(f"{'sign-in:':15} " + ("a token is stored (not checked with the server)" if os.path.isfile(collab.TOKEN)
-                                 else "no token is stored; to sign in, run: python3 tools/collab.py login"))
+    status, verified = sign_in_status(online)
+    print(f"{'sign-in:':15} {status}")
     if not ready:
         print("to install what is missing, run: sh scripts/setup.sh")
-    sys.exit(0 if ready else 1)
+    sys.exit(0 if ready and (not online or verified) else 1)
 
 
 # ---------- lookups ----------
@@ -72,6 +99,8 @@ def frame_text(db, label):
         die(f"{label}: no $a or $p with that label in set.mm or the mission")
     lines = [f"  hyp {n}  {h} $e {db.stmts[h].text()}" for n, h in enumerate(s.hyps, 1)]
     lines.append(f"  {label} {s.kind} {s.text()}" + mark(s))
+    if s.floats:
+        lines.append("  $f " + " , ".join(f"~{h} {db.stmts[h].text()}" for h in s.floats))
     if s.dv:
         lines.append("  $d " + " , ".join(f"{a} {b}" for a, b in s.dv))
     if s.dummy_dv:
@@ -95,20 +124,47 @@ def frame(args):
                 f.write(f"{db.stmts[label].comment}\n\n{text}\n")
 
 
+def shape_matcher(tokens):
+    """Match the whole expression, with one optional gap of zero or more tokens."""
+    if "..." not in tokens:
+        return lambda expr: expr == tokens
+    gap = tokens.index("...")
+    prefix, suffix = tokens[:gap], tokens[gap + 1:]
+    if "..." in suffix:
+        die("--shape allows only one ... wildcard")
+
+    def matches(expr):
+        return (len(expr) >= len(prefix) + len(suffix) and expr[:gap] == prefix
+                and (not suffix or expr[-len(suffix):] == suffix))
+
+    return matches
+
+
 def search(args, limit=40):
-    labels = "--labels" in args
-    rest = [a for a in args if a != "--labels"]
+    labels, shape = "--labels" in args, "--shape" in args
+    if labels and shape:
+        die("choose either --labels or --shape")
+    rest = [a for a in args if a not in ("--labels", "--shape")]
     if len(rest) != 1 or not rest[0].strip():
         die("search needs one quoted text")
-    db = mmdb.load_area(mmdb.current_area())
     want = " ".join(rest[0].split())
-    pattern = re.compile(".*".join(map(re.escape, want.split("*"))) + r"\Z") if labels else None
+    if shape:
+        matches = shape_matcher(want.split())
+    elif labels:
+        pattern = re.compile(".*".join(map(re.escape, want.split("*"))) + r"\Z")
+    db = mmdb.load_area(mmdb.current_area())
     n = 0
     for label in db.order:
         s = db.stmts[label]
         if s.type != "|-":
             continue
-        if not (pattern.match(label) if labels else f" {want} " in f" {s.text()} "):
+        if shape:
+            found = matches(s.expr)
+        elif labels:
+            found = pattern.match(label)
+        else:
+            found = f" {want} " in f" {s.text()} "
+        if not found:
             continue
         n += 1
         if n <= limit:
@@ -266,8 +322,8 @@ def check(label, proof_file=None, dv=()):
 
 
 def main(a):
-    if a == ["doctor"]:
-        doctor()
+    if a in (["doctor"], ["doctor", "--online"]):
+        doctor(online="--online" in a)
     elif a[:1] == ["frame"]:
         frame(a[1:])
     elif a[:1] == ["search"]:

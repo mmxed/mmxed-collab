@@ -46,6 +46,18 @@ print every row; `init` always does. Go on until it prints `PROVED`.
   after that statement's tactics:
   `{ apply ~syl { apply ~syl ! ? with ~wps $ ch $ } ! with ~wps $ th $ }`.
 
+## Finding the right statement and substitution labels
+
+Use `python3 tools/mm.py search --shape '( ph -> ... )'` to find conclusions with
+antecedent `ph`. Omit `|-` and use the database's variable names. One optional `...`
+matches any span of tokens. Without it, the entire expression must match exactly.
+
+`mm.py frame` and `collab.py get` show the mandatory floating hypotheses on the `$f`
+line, including variables used only in `$e` hypotheses. For example, `~vx setvar x`
+gives the label to use in `with ~vx $ t $` when substituting `t` for `x`. Take the
+label from the statement you are applying. Only the numbered `$e` hypotheses require
+subtactics.
+
 ## Metavariables
 
 A variable of the cited statement that the goal does not determine becomes a metavariable: `&W1`
@@ -79,6 +91,31 @@ the state unchanged. Then:
    ends in `f`, with `F/` or `F/_` hypotheses instead: `evth2f` for `evth2`.
 3. If neither works, stop and report which pair between statement variables is missing.
 
+## Shared tactics
+
+[tactics/mission.rmm](../tactics/mission.rmm) is rumm's own library, adapted to load on a mission's
+database. From the repository root:
+
+```sh
+export RUMM_LIBRARY=tactics/mission.rmm
+python3 tools/prover.py apply <label> <goal> '{ use equality }'
+```
+
+| Tactic | Closes goals like |
+|---|---|
+| `{ use equality }` | `( t = 0 -> ( X = ( A O t ) <-> X = ( A O 0 ) ) )`: the same formula or class with equals put for equals |
+| `{ use reals_closure }` | `( ph -> ( A x. ( B + C ) ) e. RR )`, from `A e. RR`, `B e. RR` and `C e. RR` in the antecedent or the hypotheses |
+| `{ use deduction }` | `( ( ph /\ ps ) -> ps )`: a part of the antecedent, a hypothesis, or a conjunction of these |
+
+- **Witnesses:** `equality` proves the substitution hypothesis of `rspcev`. Fix the bound variable and
+  the witness first, or put `{ use equality }` directly in the nested `apply ~rspcev`. Prove
+  membership and the instantiated formula separately.
+- A tactic either closes the whole goal or fails and leaves the state as it was. `equality` does not
+  know every operation; where it stops, apply the congruence theorem yourself and use it on what is left.
+- The file has more tactics, such as `existence` and `definition`; its comments describe them.
+- Rumm looks up every label in the file when it loads it. `Unknown label` means that the mission's
+  `set.mm` lacks one: copy the tactics you need into a file of your own.
+
 ## Your own tactics
 
 A pattern you use often can become a named tactic in a file of your own, for example
@@ -96,6 +133,5 @@ python3 tools/prover.py apply <label> s3 '{ use half }'
 Your tactics can `use` each other. This keeps the many small goals of an algebra proof, such as
 "this is a complex number", to a few words each.
 
-Rumm's own library, `.tools/src/rumm/set.rmm`, cannot be loaded this way: it refers to a lemma
-that is not in the mission's database. You can copy single tactics from it into your file. The
-full language is in `.tools/src/rumm/rumm.md`.
+`RUMM_LIBRARY` names one file. To use the shared tactics together with yours, start your file as a copy
+of `tactics/mission.rmm`. The full language is in `.tools/src/rumm/rumm.md`.

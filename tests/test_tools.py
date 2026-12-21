@@ -6,6 +6,9 @@ import unittest.mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import collab, discuss, mm, mmdb, prover
 
+# A real set.mm, for the test of tactics/mission.rmm. Read before setUp moves the folders.
+SETMM = os.environ.get("SETMM") or os.path.join(mmdb.DOWNLOADS, "set.mm")
+
 BASE = r"""
 $c ( ) -> |- wff class setvar = A. $.
 $( $j syntax 'wff'; syntax 'class'; syntax 'setvar'; syntax '|-' as 'wff'; $)
@@ -86,6 +89,32 @@ class Tools(Base):
             self.assertIn(mark, mm.frame_text(self.db, label))
         self.assertNotIn("[mission", mm.frame_text(self.db, "longer"))
         self.assertTrue(mm.frame_text(self.db, "tst").startswith("  hyp 1  t.1 $e |- ph"))
+
+    def test_frame_substitutions(self):
+        text, code = self.out(mm.main, ["frame", "--save", "longer", "tst"])
+        self.assertEqual(code, 0)
+        self.assertIn("$f ~vx setvar x , ~cA class A", text)
+        self.assertNotIn("~vy", text)
+        # ch occurs only in the essential hypotheses.
+        self.assertIn("$f ~wph wff ph , ~wps wff ps , ~wch wff ch", text)
+        with open(os.path.join(mmdb.CACHE, "frames", "tst.txt")) as f:
+            self.assertIn("~wch wff ch", f.read())
+
+    def test_search_shape(self):
+        def results(query):
+            text, code = self.out(mm.main, ["search", "--shape", query])
+            self.assertEqual(code, 0)
+            return {line.split()[0] for line in text.splitlines()[:-1]}
+
+        self.assertEqual(results("A  = A"), {"eqid", "other"})
+        self.assertEqual(results("( ph -> ... )"), {"ax-1", "ax-dum", "dum", "dume"})
+        self.assertEqual(results("... = A"), {"eqid", "other"})
+        self.assertEqual(results("A = ..."), {"eqid", "other", "df-x"})
+        self.assertEqual(results("A ... = A"), {"eqid", "other"})
+        self.assertFalse(results("A = ... = A"))
+        with contextlib.redirect_stderr(io.StringIO()):
+            for args in (["--shape", "... = ..."], ["--labels", "--shape", "ph"]):
+                self.assertEqual(self.out(mm.search, args)[1], 1)
 
     def test_show_proof(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -178,6 +207,34 @@ class Tools(Base):
             self.assertIn("PROVED", text)
             text, code = self.out(prover.main, ["proof", "tst"])
         self.assertEqual((code, "== OK" in text), (0, True), text)
+
+    @unittest.skipUnless(mm.tool("rumm", required=False) and os.path.isfile(SETMM),
+                         "needs rumm and a real set.mm: run collab.py get, or set SETMM")
+    def test_shared_tactics_on_set_mm(self):
+        os.remove(os.path.join(mmdb.DOWNLOADS, "set.mm"))
+        os.symlink(os.path.abspath(SETMM), os.path.join(mmdb.DOWNLOADS, "set.mm"))
+        goals = {   # the first is the substitution step of lsegep2
+            "zzseg": ("equality", "( t = 0 -> ( B = ( ( t x. A ) + ( ( 1 - t ) x. B ) )"
+                                  " <-> B = ( ( 0 x. A ) + ( ( 1 - 0 ) x. B ) ) ) )"),
+            "zzfv": ("equality", "( t = 0 -> ( B = ( ( F ` t ) + A ) <-> B = ( ( F ` 0 ) + A ) ) )"),
+            "zzneg": ("equality", "( t = 0 -> ( B = ( -u t + A ) <-> B = ( -u 0 + A ) ) )"),
+            "zzboth": ("equality", "( t = 0 -> ( ( t x. A ) = ( t + B ) <-> ( 0 x. A ) = ( 0 + B ) ) )"),
+            "zzre": ("reals_closure", "( ( A e. RR /\\ B e. RR ) -> ( ( A x. B ) - ( A + B ) ) e. RR )")}
+        with open(os.path.join(mmdb.DOWNLOADS, "demo.mm"), "w") as f:
+            f.write("$[ set.mm $]\n" + "".join(f"{k} $p |- {g} $= ? $.\n" for k, (_, g) in goals.items()))
+        library = os.path.join(mm.ROOT, "tactics", "mission.rmm")
+        with unittest.mock.patch.dict(os.environ, RUMM_LIBRARY=library), \
+                contextlib.redirect_stderr(io.StringIO()):
+            for label, (tactic, _) in goals.items():
+                with self.subTest(label):
+                    os.makedirs(mmdb.work_dir(label), exist_ok=True)
+                    with open(os.path.join(mmdb.work_dir(label), "statement.json"), "w") as f:
+                        json.dump({"area": "demo"}, f)
+                    self.out(prover.main, ["init", label])
+                    text, _ = self.out(prover.main, ["apply", label, "qed", "{ use " + tactic + " }"])
+                    self.assertIn("PROVED", text)
+                    text, code = self.out(prover.main, ["proof", label])
+                    self.assertEqual((code, "== OK" in text), (0, True), text)
 
     def test_server_address(self):
         for given in ("http://localhost:8000", "http://localhost:8000/", "http://localhost:8000/api/v1",
@@ -530,8 +587,9 @@ class Claims(CollabLoopback):
         self.replies["GET /api/v1/missions/demo/files/collector"] = (200, MISSION.encode())
         head = "tst: A title  (predicted steps: 12, status: open)\n\nsuggested statements: mp\n"
         head += ("  hyp 1  t.1 $e |- ph\n  hyp 2  t.2 $e |- ( ph -> ch )\n  hyp 3  t.3 $e |- ( ch -> ps )\n"
-                 "  tst $p |- ps   [mission, open]\n"
-                 "  hyp 1  mp.1 $e |- ph\n  hyp 2  mp.2 $e |- ( ph -> ps )\n  mp $a |- ps\n")
+                 "  tst $p |- ps   [mission, open]\n  $f ~wph wff ph , ~wps wff ps , ~wch wff ch\n"
+                 "  hyp 1  mp.1 $e |- ph\n  hyp 2  mp.2 $e |- ( ph -> ps )\n  mp $a |- ps\n"
+                 "  $f ~wph wff ph , ~wps wff ps\n")
         tail = "work folder: work/tst/\n"
         for extra, line in (({}, ""), ({"claim": None}, "claim: nobody has claimed this lemma\n"),
                             ({"claim": {"login": "ada", "expires": self.EXPIRES}},
@@ -539,6 +597,33 @@ class Claims(CollabLoopback):
             self.replies["GET /api/v1/missions/demo/statements/tst"] = (200, {**st, **extra})
             self.assertEqual(self.run_collab("get", "demo", "tst"), (head + line + tail, "", 0))
         self.assertEqual({(method, auth) for method, _, auth, _ in self.sent}, {("GET", None)})
+
+    def test_online_doctor(self):
+        def check(message, expected=1):
+            with unittest.mock.patch.object(mm, "tool", return_value="found"), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                text, code = self.out(mm.main, ["doctor", "--online"])
+            self.assertEqual(code, expected)
+            self.assertIn(message, text)
+            self.assertNotIn("secret", text + err.getvalue())
+
+        check("no saved server")
+        with open(collab.SERVER, "w") as f:
+            f.write(os.environ["MMXED"])
+        for status, body, message, expected in (
+                (200, {"login": "test"}, "accepted", 0),
+                (401, {"error": {"message": "secret"}}, "rejected", 1),
+                (503, {}, "unchecked", 1), (200, b"oops", "unchecked", 1)):
+            self.replies["GET /api/v1/me"] = (status, body)
+            check(message, expected)
+            self.assertEqual(self.sent[-1][:3], ("GET", "/api/v1/me", "Bearer secret"))
+        with unittest.mock.patch.object(collab.OPENER, "open", side_effect=TimeoutError):
+            check("could not contact server")
+        os.environ["MMXED"] += "/other"
+        check("differs from saved address")
+        os.remove(collab.TOKEN)
+        check("no token")
+        self.assertEqual(len(self.sent), 4)
 
     def test_get_prints_the_suggested_frames(self):
         with open(os.path.join(mmdb.DOWNLOADS, "second.mm"), "w") as f:
@@ -550,10 +635,12 @@ class Claims(CollabLoopback):
         text, err, code = self.run_collab("get", "demo", "tst")
         self.assertEqual((err, code), ("", 0))
         shown = text.partition("suggested statements:")[2].splitlines()[1:]
-        self.assertEqual(shown[3:], ["  tst $p |- ps   [mission, open]", "  done $p |- B = B   [mission, proved]",
+        self.assertEqual(shown[3:], ["  tst $p |- ps   [mission, open]",
+                                     "  $f ~wph wff ph , ~wps wff ps , ~wch wff ch",
+                                     "  done $p |- B = B   [mission, proved]", "  $f ~cB class B",
                                      "  nosuch: not found in set.mm or the mission",
                                      "  mp.1: not found in set.mm or the mission",
-                                     "  eqid $a |- A = A", "work folder: work/tst/"])
+                                     "  eqid $a |- A = A", "  $f ~cA class A", "work folder: work/tst/"])
         # The lemma itself may be missing too.
         self.replies["GET /api/v1/missions/demo/files/collector"] = (200, b"$[ set.mm $]\n")
         text, _, code = self.run_collab("get", "demo", "tst")

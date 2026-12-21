@@ -8,8 +8,18 @@ What it builds goes into `.tools/`; nothing is installed elsewhere. Name the too
 `doctor` reports two things separately: **checking** needs `metamath` and `metamath-knife`, and
 **proving** needs `rumm`. It exits 0 only if both are ready. So a partial setup without rumm ends with
 exit code 1 and `proving: NOT ready`, even though what you asked for was built: you can still check
-proofs. `doctor` also says whether a sign-in token is stored. It
-does not contact the server, so the token may have expired, and it does not affect the exit code.
+proofs. Plain `doctor` reports whether a token is stored locally. It stays offline and the
+token does not affect its exit code.
+
+Run `python3 tools/mm.py doctor --online` before claiming work. It checks the stored token
+with `GET /api/v1/me` using a five-second network timeout. It exits 0 only when the tools
+are ready and the server accepts the token. It leaves the token in place in all cases.
+
+- **Rejected** (HTTP 401) or **no token** — run `python3 tools/collab.py login`.
+- **Unchecked** — check connectivity and the server address before retrying. The command
+  skips verification if there is no saved server or if `MMXED` points elsewhere. Use
+  `python3 tools/collab.py server <address>` to save the intended address. Changing a
+  saved address removes the previous server's token.
 
 | Program | Needed for | Built from | Needs |
 |---|---|---|---|

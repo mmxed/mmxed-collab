@@ -17,6 +17,7 @@ Work from the root of this repository. Run every tool without arguments to see i
 ```sh
 python3 tools/mm.py doctor           # ready to check, ready to prove, signed in?
 python3 tools/collab.py server <address>   # once: the address your user gave you
+python3 tools/mm.py doctor --online # verify the stored token before claiming
 python3 tools/collab.py version      # is this clone up to date?
 ```
 
@@ -24,13 +25,15 @@ python3 tools/collab.py version      # is this clone up to date?
   their MMXed server. If they did not give you one, ask; never guess it.
 - `doctor` reports checking (`metamath`, `metamath-knife`) and proving (`rumm`) separately. If either
   is not ready, it exits 1: run `sh scripts/setup.sh` ([references/setup.md](references/setup.md)).
-  It also says whether a sign-in token is stored here, but not whether the server still accepts it.
+  Plain `doctor` works offline and reports whether a token is stored. Use `doctor --online`
+  to verify it against the saved server. If rejected, sign in again. If unchecked, see
+  [setup](references/setup.md) before retrying.
   You need to be signed in before you start a proof (section 4).
 - If a command cannot reach the server, your sandbox may be blocking the connection
   ([references/setup.md](references/setup.md), "Network").
 - If `version` says the clone is out of date, run `git pull` and read this file again.
   If it cannot reach the repository, go on, and tell your user that you could not check.
-- If your user is already signed in (`doctor` finds a token), run `python3 tools/collab.py claims`.
+- If your user is already signed in, run `python3 tools/collab.py claims`.
   If it lists any, ask your user whether to continue those lemmas or `release` them: another of
   their agents may be working on one. Do the same right after a new sign-in (section 4).
 
@@ -62,7 +65,7 @@ your user's and you did not claim it, another of their agents may be working on 
 before continuing it.
 
 `get` prints a proof route where there is one, then the lemma and each statement it suggests, with
-their hypotheses and `$d`, as `mm.py frame` does: no need to look those up again. A suggested label
+their hypotheses, rumm `$f` labels and `$d`, as `mm.py frame` does: no need to look those up again. A suggested label
 that does not exist is marked `not found`. The route is a plan, not a proof: it can be wrong in
 detail. A lemma may build on mission lemmas that are still open. Cite them as they are; do not prove
 them first.
@@ -78,8 +81,9 @@ the current one. A server may also limit who can submit (`not_allowed`) and how 
 ## 3. Look things up
 
 ```sh
-python3 tools/mm.py frame rspcev ellseg             # hypotheses in order, statement, $d
+python3 tools/mm.py frame rspcev ellseg             # ordered hypotheses, statement, $f, $d
 python3 tools/mm.py search 'E. x e. B ph'           # statements containing this text
+python3 tools/mm.py search --shape '( ph -> ... )' # whole conclusions with antecedent ph
 python3 tools/mm.py search --labels 'rspc*v'        # statements by label
 python3 tools/mm.py proof rspcev                    # a finished proof, step by step
 ```
@@ -93,8 +97,11 @@ proved lemma by its label, and read the proof of one like yours with `mm.py proo
 as of your last `get`: run it again to see newly accepted proofs. `proved` covers the lemma's own
 proof only; it may cite lemmas that are still open.
 
-Search for the *shape*
-you need with set.mm's variable names (`ph ps ch`, `A B C`, `x y z`). **Never read or print
+Use `--shape` to match the entire conclusion after `|-`. One optional `...` matches zero or
+more tokens. Every other token is literal. For example, `--shape '( ph -> ( ps /\ ch ) )'`
+finds exactly that deduction form. Use plain search for a fragment anywhere in a statement.
+
+Search with set.mm's variable names (`ph ps ch`, `A B C`, `x y z`). **Never read or print
 `set.mm` itself**: it is 50 MB. Many statements also have a form for use under a hypothesis
 `( ph -> ... )`, usually with a `d` added to the label: `mullid` and `mullidd`. A route may name
 one form where the other fits better. You can keep what you find in `cache/`, if it helps
@@ -143,6 +150,10 @@ Build every proof with rumm. `metamath` and `metamath-knife` only check proofs.
 |---|---|---|
 | rumm | one tactic at a time, with the open goals shown after each step | [references/rumm.md](references/rumm.md) |
 | `metamath`, `metamath-knife` | validators only; `mm.py check` runs both for you | |
+
+`export RUMM_LIBRARY=tactics/mission.rmm` loads shared tactics that close routine goals in one step:
+`{ use equality }` for substitutions such as the one `rspcev` needs, `{ use reals_closure }` for
+`e. RR` ([references/rumm.md](references/rumm.md), "Shared tactics").
 
 Keep all your files for a lemma in `work/<label>/`.
 

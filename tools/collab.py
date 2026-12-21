@@ -92,7 +92,7 @@ def token():
         return f.read().strip()
 
 
-def call(method, path, body=None, auth=False, raw=False, fail=True, refusals=False):
+def call(method, path, body=None, auth=False, raw=False, fail=True, refusals=False, timeout=180):
     """On an HTTP error: exit, or return the error body (fail=False), or raise Refused (refusals=True)."""
     headers = {"Accept": "application/json"}
     if auth:
@@ -102,7 +102,7 @@ def call(method, path, body=None, auth=False, raw=False, fail=True, refusals=Fal
         data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
     req = urllib.request.Request(server() + path, data=data, headers=headers, method=method)
     try:
-        with OPENER.open(req, timeout=180) as r:
+        with OPENER.open(req, timeout=timeout) as r:
             out = r.read()
     except urllib.error.HTTPError as e:
         with e:

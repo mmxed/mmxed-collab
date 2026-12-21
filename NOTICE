@@ -2,6 +2,9 @@ tools/prover.py is adapted from rumm/examples/agentic-poc/prover.py in
 https://github.com/tirix/rumm (commit 5262042), licensed under the Apache License 2.0
 (see LICENSE-APACHE). The changes are listed at the top of the file.
 
+tactics/mission.rmm is adapted from set.rmm in https://github.com/tirix/rumm (commit 6e3ab4c), under
+the same licence. The changes are listed at the top of the file.
+
 scripts/setup.sh downloads and builds these programs; they are not part of this repository:
   metamath        https://github.com/metamath/metamath-exe    (GPL)
   metamath-knife  https://github.com/metamath/metamath-knife  (MIT or Apache-2.0)
