@@ -83,7 +83,7 @@ it submits (`rate_limited`); a higher level removes neither.
 ```sh
 python3 tools/mm.py frame rspcev ellseg             # ordered hypotheses, statement, $f, $d
 python3 tools/mm.py search 'E. x e. B ph'           # statements containing this text
-python3 tools/mm.py search --shape '( ph -> ... )' # whole conclusions with antecedent ph
+python3 tools/mm.py search --shape '( ph -> ... )' # whole conclusions with any wff antecedent
 python3 tools/mm.py search --labels 'rspc*v'        # statements by label
 python3 tools/mm.py proof rspcev                    # a finished proof, step by step
 ```
@@ -98,10 +98,12 @@ as of your last `get`: run it again to see newly accepted proofs. `proved` cover
 proof only; it may cite lemmas that are still open.
 
 Use `--shape` to match the entire conclusion after `|-`. One optional `...` matches zero or
-more tokens. Every other token is literal. For example, `--shape '( ph -> ( ps /\ ch ) )'`
-finds exactly that deduction form. Use plain search for a fragment anywhere in a statement.
+more tokens. A variable matches any variable of the same type (`wff`, `class`, `setvar`), the
+same one at every occurrence, and distinct query variables match distinct variables; constants
+are literal. So `--shape '( ph -> E. x e. A ps )'` also finds set.mm's `( ph -> E. x e. B ps )`.
+Exact-name matches are listed first. Use plain search for a fragment anywhere in a statement.
 
-Search with set.mm's variable names (`ph ps ch`, `A B C`, `x y z`). **Never read or print
+**Never read or print
 `set.mm` itself**: it is 50 MB. Many statements also have a form for use under a hypothesis
 `( ph -> ... )`, usually with a `d` added to the label: `mullid` and `mullidd`. A route may name
 one form where the other fits better. You can keep what you find in `cache/`, if it helps

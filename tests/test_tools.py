@@ -39,6 +39,9 @@ $( Needs $d ph ch, with ch used only in the proof. $)
 dum $p |- ( ph -> ph ) $= ? $.
 ${ dume.1 $e |- ( ch -> ( ph -> ch ) ) $.  $d ph x $.
    dume $p |- ( ph -> ( ps -> ph ) ) $= ? $. $}
+same $a |- ( ph -> ( ph -> ph ) ) $.
+imp $a |- ( ph -> ps ) $.
+eqx $a |- x = x $.
 """
 
 
@@ -106,12 +109,29 @@ class Tools(Base):
             self.assertEqual(code, 0)
             return {line.split()[0] for line in text.splitlines()[:-1]}
 
-        self.assertEqual(results("A  = A"), {"eqid", "other"})
-        self.assertEqual(results("( ph -> ... )"), {"ax-1", "ax-dum", "dum", "dume"})
-        self.assertEqual(results("... = A"), {"eqid", "other"})
-        self.assertEqual(results("A = ..."), {"eqid", "other", "df-x"})
-        self.assertEqual(results("A ... = A"), {"eqid", "other"})
+        everyeq = {"eqid", "other", "done", "partial"}
+        self.assertEqual(results("A  = A"), everyeq)
+        self.assertEqual(results("B = B"), everyeq)
+        self.assertEqual(results("( ps -> ( ph -> ps ) )"), {"ax-1", "dume"})
+        self.assertEqual(results("( A. y y = B -> B = B )"), {"longer"})
+        self.assertEqual(results("( ph -> ph )"), {"ax-dum", "dum"})
+        self.assertEqual(results("( ph -> ps )"), {"imp"})
+        self.assertEqual(results("A = B"), {"df-x"})
+        self.assertEqual(results("x = x"), {"eqx"})
+        self.assertNotIn("eqx", results("A = A"))
+        self.assertFalse(results("A -> A"))
+        self.assertEqual(self.out(mm.main, ["search", "--shape", "A -> A"])[0].strip(), "0 matches")
+        self.assertEqual(results("( ph -> ... )"), {"ax-1", "ax-dum", "dum", "dume", "same", "imp"})
+        self.assertEqual(results("... = A"), everyeq | {"df-x"})
+        self.assertEqual(results("A = ..."), everyeq | {"df-x"})
+        self.assertEqual(results("A ... = A"), everyeq)
         self.assertFalse(results("A = ... = A"))
+        # Exact-name matches first, each group in database order; the cap counts the combined order.
+        text, _ = self.out(mm.main, ["search", "--shape", "B = B"])
+        self.assertEqual([line.split()[0] for line in text.splitlines()[:-1]], ["done", "partial", "eqid", "other"])
+        text, _ = self.out(mm.search, ["--shape", "B = B"], 2)
+        self.assertEqual([line.split()[0] for line in text.splitlines()[:-1]], ["done", "partial"])
+        self.assertEqual(text.splitlines()[-1], "4 matches (first 2 shown; refine the text)")
         with contextlib.redirect_stderr(io.StringIO()):
             for args in (["--shape", "... = ..."], ["--labels", "--shape", "ph"]):
                 self.assertEqual(self.out(mm.search, args)[1], 1)
