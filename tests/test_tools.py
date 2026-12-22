@@ -877,7 +877,8 @@ class Claims(CollabLoopback):
         proof = self.ready_to_submit()
         self.replies["POST " + self.ATTEMPTS] = (200, {"verdict": "accepted"})
         draft = os.path.join(mmdb.work_dir("tst"), "discovery.json")
-        data = {"model": "Any local model", "rounds": 2, "adherence": 1}
+        data = {"model": "Any local model", "rounds": 2, "adherence": 1,
+                "tooling": "other", "toolingComment": "Local prover"}
         with open(draft, "w") as f:
             json.dump(data, f)
         text, _, code = self.run_collab("discovery", "tst")
@@ -904,15 +905,20 @@ class Claims(CollabLoopback):
 
     def test_discovery_edit_changes_the_preview_without_sending(self):
         self.ready_to_submit()
-        def edit(model):
-            with unittest.mock.patch("builtins.input", side_effect=[model, "2", "unsure", "3", "", "none"]):
+        def edit(tooling, comment=""):
+            answers = ["Custom", "2", "unsure", "3", "", "none", tooling, comment]
+            with unittest.mock.patch("builtins.input", side_effect=answers):
                 return self.run_collab("discovery", "tst", "--edit")
 
-        first, _, code = edit("Custom")
+        first, _, code = edit("mmxed-collab")
         self.assertEqual(code, 0)
-        second, _, code = edit("Another model")
+        second, _, code = edit("mixed", "Added custom search")
         self.assertEqual(code, 0)
-        self.assertIn("Another model", second)
+        self.assertIn("Added custom search", second)
+        self.assertIn('"mixed"', second)
+        self.assertNotIn("Tooling comment", first)
+        self.assertEqual(edit("unknown")[2], 1)
+        self.assertEqual(edit("other", "x" * 501)[2], 1)
         self.assertNotIn("Feedback", second)
         self.assertEqual(self.run_collab("submit", "tst", "--approve-discovery", first.split()[-1])[2], 1)
         self.assertEqual(self.sent, [])

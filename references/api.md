@@ -131,5 +131,7 @@ explicitly approved the exact preview for this submission, add `"discoveryApprov
 and a nonempty `discovery` object to the submission. Otherwise omit both. Never include
 either for check-only. See [the review workflow](../SKILL.md#7-submit) for field names,
 values and limits. Invalid or unapproved records return 400 before checking.
+Optional `tooling` accepts `mmxed-collab`, `other` or `mixed` for proof construction.
+Optional `toolingComment` accepts a single line of up to 500 characters. Either can be omitted.
 Only accepted, collected proofs retain these fields. The JSON lemma report
 `GET /reports/missions/<area>/lemmas/<label>` exposes them to anyone as `discovery`.

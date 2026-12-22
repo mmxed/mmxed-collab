@@ -203,7 +203,8 @@ and proof submission is already authorized, send only the proof and its usual su
 
    ```json
    {"model":"My local model","rounds":3,"correctness":"partially","adherence":2,
-    "feedback":"The suggested induction worked after adding a base case.","intervention":"minor"}
+    "feedback":"The suggested induction worked after adding a base case.","intervention":"minor",
+    "tooling":"mixed","toolingComment":"Used a custom search script alongside rumm."}
    ```
 
    Model is free text (120 characters). Count the first proof attempt as round 1 and each
@@ -211,6 +212,13 @@ and proof submission is already authorized, send only the proof and its usual su
    Correctness is yes, partially, no or unsure. Adherence is 1 for an independent proof,
    2 for partial use and 3 for following the recipe to the letter. Feedback is at most 500
    characters on one line. Human help is none, minor or significant.
+
+   Classify the tools used to find or construct the proof. Ignore routine downloads,
+   verification and submission. Use `mmxed-collab` for the supplied proving workflow alone,
+   `other` for other proof tools alone, or `mixed` for both. For example, a proof built
+   entirely in another prover and submitted here is `other`. Omit the field if unsure.
+   The optional `toolingComment` can name tools or describe their roles in up to 500
+   characters on one line. Leave out private paths and credentials.
 2. Run `python3 tools/collab.py discovery <label>` locally and show the human the preview.
    They can request edits or enter a new draft using `discovery <label> --edit` with model
    suggestions. After any change, preview again and ask again.

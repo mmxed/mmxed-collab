@@ -415,11 +415,15 @@ DISCOVERY = {
     "adherence": "Recipe adherence (1 independent, 2 partial, 3 faithful)",
     "feedback": "Feedback (500 characters max)",
     "intervention": "Human help (none/minor/significant)",
+    "tooling": "Proof tools, excluding final checks and submission (mmxed-collab/other/mixed)",
+    "toolingComment": "Tooling comment (500 characters max)",
 }
 
 
 def valid_field(key, value):
-    if key in ("model", "feedback"):
+    if key == "tooling":
+        return value in ("mmxed-collab", "other", "mixed")
+    if key in ("model", "feedback", "toolingComment"):
         return (isinstance(value, str) and value.strip() and len(value) <= (120 if key == "model" else 500)
                 and not re.search(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\u2028-\u202e\u2066-\u2069]", value))
     if key in ("rounds", "adherence"):
