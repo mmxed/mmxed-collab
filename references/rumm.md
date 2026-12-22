@@ -49,8 +49,9 @@ print every row; `init` always does. Go on until it prints `PROVED`.
 ## Finding the right statement and substitution labels
 
 Use `python3 tools/mm.py search --shape '( ph -> ... )'` to find conclusions with
-antecedent `ph`. Omit `|-` and use the database's variable names. One optional `...`
-matches any span of tokens. Without it, the entire expression must match exactly.
+a wff antecedent. Omit `|-`. A variable matches any variable of the same type, consistently,
+and distinct query variables match distinct variables; exact-name matches are listed first.
+One optional `...` matches any span of tokens. Without it, the entire expression must match exactly.
 
 `mm.py frame` and `collab.py get` show the mandatory floating hypotheses on the `$f`
 line, including variables used only in `$e` hypotheses. For example, `~vx setvar x`

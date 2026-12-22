@@ -4,7 +4,9 @@
     mm.py doctor [--online]              check local tools and optionally verify the saved token
     mm.py frame [--save] <label>...      statement, ordered hypotheses, rumm $f labels and $d
     mm.py search [--labels] '<text>'     statements containing the text (or labels, with *)
-    mm.py search --shape '<expression>'  whole conclusion without |-, optional ... for any token span
+    mm.py search --shape '<expression>'  whole conclusion without |-, optional ... for any token span;
+                                         a variable matches any variable of its type, consistently,
+                                         distinct ones distinct; exact-name matches listed first
     mm.py proof <label>                  the finished proof of a statement, step by step
     mm.py check <label> [<proof-file>] [--dv <a>,<b>]...
                                          verify a proof with metamath and metamath-knife
@@ -124,18 +126,46 @@ def frame(args):
                 f.write(f"{db.stmts[label].comment}\n\n{text}\n")
 
 
-def shape_matcher(tokens):
-    """Match the whole expression, with one optional gap of zero or more tokens."""
-    if "..." not in tokens:
-        return lambda expr: expr == tokens
-    gap = tokens.index("...")
-    prefix, suffix = tokens[:gap], tokens[gap + 1:]
-    if "..." in suffix:
-        die("--shape allows only one ... wildcard")
+def shape_matcher(db, tokens):
+    """Match the whole expression, with one optional gap of zero or more tokens.
+
+    A query token that is a variable of the database matches any variable of the same type, the
+    same one at every occurrence, and distinct query variables match distinct variables; every
+    other token is literal. The closure returns None, "exact" (the tokens are equal literally) or
+    "renamed".
+    """
+    if "..." in tokens:
+        gap = tokens.index("...")
+        prefix, suffix = tokens[:gap], tokens[gap + 1:]
+        if "..." in suffix:
+            die("--shape allows only one ... wildcard")
+    else:
+        prefix, suffix = tokens, None
+
+    def kind(token):
+        f = db.floats.get(token)
+        return f.type if f else None
 
     def matches(expr):
-        return (len(expr) >= len(prefix) + len(suffix) and expr[:gap] == prefix
-                and (not suffix or expr[-len(suffix):] == suffix))
+        if suffix is None:
+            if len(expr) != len(prefix):
+                return None
+            pairs = list(zip(prefix, expr))
+        else:
+            if len(expr) < len(prefix) + len(suffix):
+                return None
+            pairs = list(zip(prefix, expr)) + list(zip(suffix, expr[len(expr) - len(suffix):]))
+        if all(q == e for q, e in pairs):
+            return "exact"
+        to, back = {}, {}
+        for q, e in pairs:
+            qt = kind(q)
+            if qt is None:
+                if q != e:
+                    return None
+            elif kind(e) != qt or to.setdefault(q, e) != e or back.setdefault(e, q) != q:
+                return None
+        return "renamed"
 
     return matches
 
@@ -148,28 +178,28 @@ def search(args, limit=40):
     if len(rest) != 1 or not rest[0].strip():
         die("search needs one quoted text")
     want = " ".join(rest[0].split())
-    if shape:
-        matches = shape_matcher(want.split())
-    elif labels:
+    if labels:
         pattern = re.compile(".*".join(map(re.escape, want.split("*"))) + r"\Z")
     db = mmdb.load_area(mmdb.current_area())
-    n = 0
+    if shape:
+        matches = shape_matcher(db, want.split())
+    found, renamed = [], []
     for label in db.order:
         s = db.stmts[label]
         if s.type != "|-":
             continue
         if shape:
-            found = matches(s.expr)
-        elif labels:
-            found = pattern.match(label)
-        else:
-            found = f" {want} " in f" {s.text()} "
-        if not found:
-            continue
-        n += 1
-        if n <= limit:
-            hyps = f"   [{len(s.hyps)} hyp]" if s.hyps else ""
-            print(f"{label} {s.kind} {s.text()}{hyps}{mark(s)}")
+            how = matches(s.expr)
+            if how:
+                (found if how == "exact" else renamed).append(label)
+        elif pattern.match(label) if labels else f" {want} " in f" {s.text()} ":
+            found.append(label)
+    found += renamed
+    n = len(found)
+    for label in found[:limit]:
+        s = db.stmts[label]
+        hyps = f"   [{len(s.hyps)} hyp]" if s.hyps else ""
+        print(f"{label} {s.kind} {s.text()}{hyps}{mark(s)}")
     print(f"{n} match{'' if n == 1 else 'es'}" + (f" (first {limit} shown; refine the text)" if n > limit else ""))
 
 
