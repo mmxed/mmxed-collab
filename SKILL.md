@@ -119,8 +119,10 @@ python3 tools/collab.py claims                  # your user's claims, with the m
 python3 tools/collab.py release <area> <label>  # give the claim up
 ```
 
-`login` prints an address and a code for your user to enter, then waits. GitHub tokens are never
-accepted.
+`login` prints what the server stores about your user, with the address of its privacy page, and then
+an address and a code for your user to enter; then it waits. Show your user **all of it, the privacy
+part first**, and never enter the code for them. If they do not agree, stop the command: nothing is stored
+about them. GitHub tokens are never accepted.
 
 **Ask how to credit your user.** If `login` says that no credit name is set, ask your user once: "How
 should we credit you?" Tell them that the name is public, is written into the text of each accepted
@@ -192,22 +194,6 @@ python3 tools/collab.py report <area> <label>
 this proof; otherwise it sends the proof alone. Do not write or edit that file yourself: the server
 needs its exact form.
 
-Before sending usage information, ask your user once per session for permission. Only an explicit
-yes authorises it; an existing explicit authorisation in this session need not be asked again.
-Declined, absent or unanswered permission means omit `--usage`. Sending no usage is the default.
-After permission, choose what available information to include and how to obtain it. Model, tokens,
-cost and coverage (this lemma or the whole session) are suggestions, not required fields. Do not
-invent figures or include conversation text or personal details. Prepare a UTF-8 JSON object in
-your own file, then use either form:
-
-```sh
-python3 tools/collab.py submit <label> --usage <json-file>
-python3 tools/collab.py submit --usage <json-file> --check-only <label>
-```
-
-Omit `--usage` when no usage is available. The tool only forwards your object; it does not collect
-session data or remember consent. Usage can accompany a worksheet in either submit mode.
-
 **An accepted proof is final: the lemma is closed for everyone.** If your user asked you not to
 submit, stop after step 6. If they asked for a check only, use
 
@@ -215,7 +201,8 @@ submit, stop after step 6. If they asked for a check only, use
 python3 tools/collab.py submit --check-only <label>
 ```
 
-This needs no claim. The server checks the proof and counts the attempt, but the lemma stays open:
+This needs no claim. The server checks the proof and saves it for a while in your user's submission
+history (its privacy page says how long), but the lemma stays open:
 `accepted` then means only that the proof is correct. Never follow it with a real submission
 unless your user asks for one. If the server cannot do this, the command says so and sends nothing.
 

@@ -908,148 +908,51 @@ class Claims(CollabLoopback):
             self.assertIn("collab.py " + name, text)
 
 
-class SubmissionUsage(CollabLoopback):
-    """Usage through main, reusing the temporary-directory and loopback fixtures."""
+class SubmitArguments(CollabLoopback):
     ready_to_submit = Claims.ready_to_submit
-    write_worksheet = Claims.write_worksheet
 
-    def setUp(self):
-        super().setUp()
+    def test_check_only_in_either_place_and_nothing_else(self):
         self.ready_to_submit()
-        self.usage_path = os.path.join(self.dir, "usage.json")
         self.replies["GET /api/v1"][1]["submissions"] = {"checkOnly": True}
         self.replies["POST " + self.ATTEMPTS] = (200, {"attempt": 7, "verdict": "accepted"})
-
-    def write_usage(self, value):
-        with open(self.usage_path, "w", encoding="utf-8") as f:
-            json.dump(value, f, ensure_ascii=False, indent=2)
-
-    def assert_submission(self, args, usage=None, included=True, sheet=None):
-        self.sent.clear()
-        text, err, code = self.run_collab("submit", *args)
-        self.assertEqual((err, code), ("", 0), text + err)
-        check_only = "--check-only" in args
-        expected = (["GET /api/v1"] if check_only else []) + ["POST " + self.ATTEMPTS]
-        self.assertEqual(self.requests(), expected)
-        self.assertEqual(self.sent[-1][2], "Bearer secret")
-        body = json.loads(self.sent[-1][3])
-        expected_body = {"statementHash": "h", "proof": "( mp ) AB"}
-        if included:
-            expected_body["usage"] = usage
-        if check_only:
-            expected_body["checkOnly"] = True
-        if sheet is not None:
-            expected_body["worksheet"] = sheet
-        self.assertEqual(body, expected_body)
-        return text
-
-    def test_objects_and_argument_orders(self):
-        nested = {"model": "例é", "nested": {"values": [1, 2.5, True, False, None, "λ"]}}
-        example = {"model": "example-model", "outputTokens": 41000, "costUsd": 1.84,
-                   "covers": "whole session, 2 lemmas"}
-        for value in (nested, {}, example):
-            self.write_usage(value)
-            for args in (("tst", "--usage", self.usage_path),
-                         ("--usage", self.usage_path, "tst"),
-                         ("--usage", self.usage_path, "--check-only", "tst"),
-                         ("tst", "--check-only", "--usage", self.usage_path)):
-                with self.subTest(value=value, args=args):
-                    self.assert_submission(args, value)
-        for args in (("tst",), ("--check-only", "tst")):
-            self.assert_submission(args, included=False)
-
-    def test_usage_with_worksheet_in_both_modes(self):
-        self.write_usage({"tokens": 0})
-        sheet = self.write_worksheet()
-        for flags in ((), ("--check-only",)):
-            self.assert_submission((*flags, "tst", "--usage", self.usage_path), {"tokens": 0}, sheet=sheet)
+        for args in (("tst",), ("--check-only", "tst"), ("tst", "--check-only")):
+            self.sent.clear()
+            text, err, code = self.run_collab("submit", *args)
+            self.assertEqual((err, code), ("", 0), text + err)
+            body = {"statementHash": "h", "proof": "( mp ) AB"}
+            if "--check-only" in args:
+                body["checkOnly"] = True
+            self.assertEqual(json.loads(self.sent[-1][3]), body)
+        for args in ((), ("--check-only",), ("tst", "other"), ("tst", "--usage", "f.json"), ("--usage", "tst"),
+                     ("--check-only", "--check-only", "tst")):
+            self.sent.clear()
+            _, err, code = self.run_collab("submit", *args)
+            self.assertNotEqual(code, 0)
+            self.assertIn("usage: collab.py submit", err)
+            self.assertEqual(self.sent, [])
 
     def test_check_only_capability_required(self):
-        self.write_usage({})
+        self.ready_to_submit()
         for capability in ({}, {"checkOnly": False}, {"checkOnly": 1}):
             self.sent.clear()
             self.replies["GET /api/v1"][1]["submissions"] = capability
-            _, err, code = self.run_collab("submit", "--usage", self.usage_path, "--check-only", "tst")
+            _, err, code = self.run_collab("submit", "--check-only", "tst")
             self.assertEqual(code, 1)
             self.assertIn("nothing was sent", err)
             self.assertEqual(self.requests(), ["GET /api/v1"])
 
-    def assert_local_refusal(self, cause):
-        self.sent.clear()
-        text, err, code = self.run_collab("submit", "tst", "--usage", self.usage_path)
-        self.assertNotEqual(code, 0)
-        self.assertIn(self.usage_path, err)
-        self.assertIn(cause, err)
-        self.assertNotIn("Traceback", text + err)
-        self.assertNotIn("PRIVATE_CONTENT", text + err)
-        self.assertEqual(self.sent, [])
 
-    def test_invalid_usage_files(self):
-        self.assert_local_refusal("read failure")
-        os.mkdir(self.usage_path)  # an existing unreadable-as-file path, even when running as root
-        self.assert_local_refusal("read failure")
-        os.rmdir(self.usage_path)
-        for raw in (b'{"PRIVATE_CONTENT": "\xff"}', b'{"PRIVATE_CONTENT":',
-                    b'{"PRIVATE_CONTENT": NaN}', b'{"PRIVATE_CONTENT": Infinity}'):
-            with self.subTest(raw=raw):
-                with open(self.usage_path, "wb") as f:
-                    f.write(raw)
-                self.assert_local_refusal("invalid JSON or UTF-8")
-        for value in ([], None, "PRIVATE_CONTENT", 42, True, False):
-            with self.subTest(value=value):
-                self.write_usage(value)
-                self.assert_local_refusal("JSON object required")
-        self.write_usage({})
-        real_open = open
-
-        def unreadable(path, *args, **kwargs):
-            if path == self.usage_path:
-                raise PermissionError(13, "Permission denied", path)
-            return real_open(path, *args, **kwargs)
-
-        with unittest.mock.patch("builtins.open", side_effect=unreadable):
-            self.assert_local_refusal("read failure (Permission denied)")
-
-    def test_invalid_arguments_and_help(self):
-        for args in ((), ("tst", "--usage"), ("--usage", "--check-only", "tst"),
-                     ("tst", "--usage", self.usage_path, "--usage", self.usage_path),
-                     ("tst", "--unknown"), ("tst", "other", "--usage", self.usage_path)):
-            with self.subTest(args=args):
-                self.sent.clear()
-                text, err, code = self.run_collab("submit", *args)
-                self.assertNotEqual(code, 0)
-                self.assertIn("usage: collab.py submit", text + err)
-                self.assertIn("--usage <json-file>", text + err)
-                self.assertEqual(self.sent, [])
-        self.assertIn("--usage <json-file>", self.run_collab()[0])
-
-    def test_server_bound_warnings_and_older_server(self):
-        value = {"detail": "é" * 4096}
-        self.assertGreater(len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()), 4096)
-        self.write_usage(value)
-        warnings = (None, "usage was not stored: it must be a JSON object",
-                    "usage was not stored: it is larger than 4096 bytes")
-        for warning in warnings:
-            for verdict in ("accepted", "rejected"):
-                for flags in ((), ("--check-only",)):
-                    with self.subTest(warning=warning, verdict=verdict, flags=flags):
-                        reply = {"attempt": 7, "verdict": verdict}
-                        if warning:
-                            reply["warning"] = warning
-                        if verdict == "rejected":
-                            reply["message"] = "one\n  two\nthree"
-                        self.replies["POST " + self.ATTEMPTS] = (200, reply)
-                        self.sent.clear()
-                        text, err, code = self.run_collab("submit", *flags, "tst", "--usage", self.usage_path)
-                        self.assertEqual((err, code), ("", 0 if verdict == "accepted" else 1))
-                        self.assertEqual(json.loads(self.sent[-1][3])["usage"], value)
-                        self.assertEqual(self.requests(), (["GET /api/v1"] if flags else []) + ["POST " + self.ATTEMPTS])
-                        self.assertIn('"attempt": 7', text)
-                        self.assertIn('"verdict": "' + verdict + '"', text)
-                        if warning:
-                            self.assertIn(warning, text)
-                        if verdict == "rejected":
-                            self.assertTrue(text.endswith("one\n  two\nthree\n"))
+class SignInNotice(CollabLoopback):
+    def test_the_privacy_notice_comes_before_the_code(self):
+        start = {"id": "x", "verification_uri": "https://github.com/login/device", "user_code": "ABCD-1234", "interval": 0}
+        self.replies["POST /api/v1/auth/sign-ins/x/poll"] = (403, {"error": {"code": "access_denied", "message": "no"}})
+        for privacy in ("/pages/privacy.md", None, "https://elsewhere.example/"):
+            self.replies["POST /api/v1/auth/sign-ins"] = (200, {**start, **({"privacy": privacy} if privacy else {})})
+            text, err, code = self.run_collab("login")
+            self.assertIn("access_denied", err)
+            self.assertLess(text.index("every proof they submit"), text.index("ABCD-1234"))
+            self.assertEqual("/pages/privacy.md" in text, privacy == "/pages/privacy.md")
+            self.assertNotIn("elsewhere", text)
 
 
 class DummyDv(Base):

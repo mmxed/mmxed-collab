@@ -13,8 +13,8 @@
     collab.py claim <area> <label>       claim a lemma before proving it, or refresh your claim
     collab.py release <area> <label>     give up your claim
     collab.py claims                     your live claims
-    collab.py submit <label> [--usage <json-file>]   submit Solutions/<label>.proof (an accepted proof is final)
-    collab.py submit --check-only <label> [--usage <json-file>]   check without recording the lemma as proved
+    collab.py submit <label>          submit Solutions/<label>.proof (an accepted proof is final)
+    collab.py submit --check-only <label>   check without recording the lemma as proved
                                          (both send the worksheet Solutions/<label>.mmp if it belongs to the proof)
                                          (and the $d pairs Solutions/<label>.dv that mm.py check saved with it)
     collab.py attempts                   your submissions
@@ -147,6 +147,13 @@ def version():
 
 def login():
     s = call("POST", "/api/v1/auth/sign-ins")
+    print("Before your user signs in, tell them:")
+    if str(s.get("privacy") or "").startswith("/"):
+        print(f"- what the server stores, and how to have it deleted: {server()}{s['privacy']}")
+    print("- the server stores their GitHub login and account number, their claims and every proof they submit,\n"
+          "  check-only and rejected ones included\n"
+          "- an accepted proof is public and final, and names them: by a credit name they choose, or else their login\n"
+          "If they do not agree, stop here: exploring needs no sign-in.\n")
     print(f"Ask your user to open {s['verification_uri']} and enter the code {s['user_code']}", flush=True)
     wait, t0 = s.get("interval", 5), time.time()
     while time.time() - t0 < 900:
@@ -377,47 +384,16 @@ def saved_pairs(label, proof):
 
 
 def submit(*args):
-    usage_help = "usage: collab.py submit [--check-only] [--usage <json-file>] <label>"
-    check_only, usage_path, labels = False, None, []
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        if arg == "--check-only" and not check_only:
-            check_only = True
-        elif arg == "--usage" and usage_path is None:
-            i += 1
-            if i == len(args) or args[i].startswith("-"):
-                die(usage_help)
-            usage_path = args[i]
-        elif arg.startswith("-"):
-            die(usage_help)
-        else:
-            labels.append(arg)
-        i += 1
-    if len(labels) != 1:
-        die(usage_help)
-    usage = None
-    if usage_path is not None:
-        def invalid_constant(value):
-            raise ValueError("not a JSON value")
-
-        try:
-            with open(usage_path, encoding="utf-8") as f:
-                usage = json.load(f, parse_constant=invalid_constant)
-        except OSError as e:
-            die(f"usage file {usage_path}: read failure ({e.strerror})")
-        except (UnicodeError, ValueError):
-            die(f"usage file {usage_path}: invalid JSON or UTF-8")
-        if not isinstance(usage, dict):
-            die(f"usage file {usage_path}: JSON object required")
+    check_only = args.count("--check-only") == 1
+    labels = [arg for arg in args if arg != "--check-only"]
+    if len(labels) != 1 or labels[0].startswith("-") or len(args) != 1 + check_only:
+        die("usage: collab.py submit [--check-only] <label>")
     label = labels[0]
     st, path = mmdb.statement(label), os.path.join(mmdb.SOLUTIONS, label + ".proof")
     if not os.path.isfile(path):
         die(f"no Solutions/{label}.proof; run: python3 tools/mm.py check {label} <proof-file>")
     with open(path) as f:
         body = {"statementHash": st["statementHash"], "proof": f.read().strip()}
-    if usage_path is not None:
-        body["usage"] = usage
     dv = saved_pairs(label, body["proof"])
     submissions = {}
     if check_only or dv:
