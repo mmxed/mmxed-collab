@@ -25,6 +25,13 @@ You need git, Python 3.9 or later, a C compiler and [Rust](https://rustup.rs), o
 To claim lemmas and submit proofs, you also sign in with GitHub once, by entering a code the agent
 gives you.
 
+Your agent should show you the contributor terms and ask for agreement before accepting
+them for you. Sharing how a proof was found is a separate choice for each proof. Review
+and edit the proposed fields or decline. Approved details appear publicly on MMXed Collab
+when the proof is accepted. To remove them later, find the proof with
+`python3 tools/collab.py attempts` and run `python3 tools/collab.py withdraw-discovery <attempt-id>`.
+This leaves the proof and its credit intact.
+
 ## What is here
 
 | Path | What |

@@ -873,6 +873,64 @@ class Claims(CollabLoopback):
             json.dump({"area": "demo", "statementHash": "h"}, f)
         return path
 
+    def test_discovery_preview_approval_and_plain_submission(self):
+        proof = self.ready_to_submit()
+        self.replies["POST " + self.ATTEMPTS] = (200, {"verdict": "accepted"})
+        draft = os.path.join(mmdb.work_dir("tst"), "discovery.json")
+        data = {"model": "Any local model", "rounds": 2, "adherence": 1}
+        with open(draft, "w") as f:
+            json.dump(data, f)
+        text, _, code = self.run_collab("discovery", "tst")
+        self.assertEqual(code, 0)
+        self.assertIn("public", text)
+        self.assertIn(data["model"], text)
+        self.assertEqual(self.sent, [])
+        args = ("submit", "tst", "--approve-discovery", text.split()[-1])
+        self.assertEqual(self.run_collab(*args)[2], 1)
+        self.assertEqual(self.requests(), ["GET /api/v1"])
+        self.replies["GET /api/v1"][1]["submissions"] = {"discovery": True, "checkOnly": True}
+        for flags in [(), ("--check-only",)]:
+            self.assertEqual(self.run_collab("submit", "tst", *flags)[2], 0)
+            self.assertNotIn("discovery", json.loads(self.sent[-1][3]))
+        self.assertEqual(self.run_collab(*args)[2], 0)
+        body = json.loads(self.sent[-1][3])
+        self.assertEqual(body["discovery"], data)
+        self.assertIs(body["discoveryApproved"], True)
+        self.sent.clear()
+        with open(proof, "w") as f:
+            f.write("changed")
+        self.assertEqual(self.run_collab(*args)[2], 1)
+        self.assertEqual(self.sent, [])
+
+    def test_discovery_edit_changes_the_preview_without_sending(self):
+        self.ready_to_submit()
+        def edit(model):
+            with unittest.mock.patch("builtins.input", side_effect=[model, "2", "unsure", "3", "", "none"]):
+                return self.run_collab("discovery", "tst", "--edit")
+
+        first, _, code = edit("Custom")
+        self.assertEqual(code, 0)
+        second, _, code = edit("Another model")
+        self.assertEqual(code, 0)
+        self.assertIn("Another model", second)
+        self.assertNotIn("Feedback", second)
+        self.assertEqual(self.run_collab("submit", "tst", "--approve-discovery", first.split()[-1])[2], 1)
+        self.assertEqual(self.sent, [])
+
+    def test_withdraw_only_the_selected_discovery(self):
+        route = "DELETE /api/v1/me/attempts/7/discovery"
+        self.replies[route] = (200, {"withdrawn": True})
+        self.assertEqual(self.run_collab("withdraw-discovery", "7")[2], 0)
+        self.assertEqual(self.requests(), [route])
+
+    def test_terms_review_is_separate_from_acceptance(self):
+        self.replies["GET /api/v1/terms"] = (200, {"version": 2, "text": "public details"})
+        self.assertIn("public details", self.run_collab("terms")[0])
+        self.assertEqual(self.requests(), ["GET /api/v1/terms"])
+        self.replies["POST /api/v1/terms/accept"] = (200, {"accepted": True})
+        self.assertEqual(self.run_collab("accept-terms", "2")[2], 0)
+        self.assertEqual(json.loads(self.sent[-1][3]), {"version": 2})
+
     def test_submit_without_a_claim(self):
         path = self.ready_to_submit()
         for name, advice in (("not_claimed", "collab.py claim demo tst"), ("claimed", "do not submit")):

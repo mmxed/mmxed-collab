@@ -13,10 +13,16 @@
     collab.py claim <area> <label>       claim a lemma before proving it, or refresh your claim
     collab.py release <area> <label>     give up your claim
     collab.py claims                     your live claims
+    collab.py terms                      read the current contributor terms
+    collab.py accept-terms <version>     only after the human agrees to this version
+    collab.py discovery <label>          preview work/<label>/discovery.json locally
+    collab.py discovery <label> --edit   edit optional fields with model suggestions
+    collab.py submit <label> --approve-discovery <code>   only after human review and approval
     collab.py submit <label>          submit Solutions/<label>.proof (an accepted proof is final)
     collab.py submit --check-only <label>   check without recording the lemma as proved
                                          (both send the worksheet Solutions/<label>.mmp if it belongs to the proof)
                                          (and the $d pairs Solutions/<label>.dv that mm.py check saved with it)
+    collab.py withdraw-discovery <attempt-id>   remove shared details and keep the proof
     collab.py attempts                   your submissions
     collab.py discussion <area> [<milestone>]        read the public GitHub discussion of a mission or milestone
     collab.py discuss <file> <area> [<milestone>]    preview a post there; nothing is sent
@@ -383,20 +389,149 @@ def saved_pairs(label, proof):
     return saved["dv"]
 
 
-def submit(*args):
-    check_only = args.count("--check-only") == 1
-    labels = [arg for arg in args if arg != "--check-only"]
-    if len(labels) != 1 or labels[0].startswith("-") or len(args) != 1 + check_only:
-        die("usage: collab.py submit [--check-only] <label>")
-    label = labels[0]
+def withdraw_discovery(attempt):
+    if not re.fullmatch("[1-9][0-9]{0,15}", attempt):
+        die("give the attempt number from collab.py attempts")
+    print(json.dumps(call("DELETE", f"/api/v1/me/attempts/{attempt}/discovery", auth=True)))
+
+
+def terms():
+    current = call("GET", "/api/v1/terms")
+    print(current["text"])
+    print("Only after the human agrees: python3 tools/collab.py accept-terms", current["version"])
+
+
+def accept_terms(version):
+    if not re.fullmatch("[1-9][0-9]*", version):
+        die("give the version your user reviewed and accepted")
+    print(json.dumps(call("POST", "/api/v1/terms/accept", {"version": int(version)}, auth=True)))
+
+
+MODELS = ("GPT-5.4", "Claude Opus 4.6", "Gemini 3 Pro")
+DISCOVERY = {
+    "model": "Model (any name, e.g. " + ", ".join(MODELS) + ")",
+    "rounds": "Rounds (first attempt = 1)",
+    "correctness": "Recipe correct? (yes/partially/no/unsure)",
+    "adherence": "Recipe adherence (1 independent, 2 partial, 3 faithful)",
+    "feedback": "Feedback (500 characters max)",
+    "intervention": "Human help (none/minor/significant)",
+}
+
+
+def valid_field(key, value):
+    if key in ("model", "feedback"):
+        return (isinstance(value, str) and value.strip() and len(value) <= (120 if key == "model" else 500)
+                and not re.search(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\u2028-\u202e\u2066-\u2069]", value))
+    if key in ("rounds", "adherence"):
+        return type(value) is int and 1 <= value <= (3 if key == "adherence" else 2**53 - 1)
+    if key == "correctness":
+        return value in ("yes", "partially", "no", "unsure")
+    return key == "intervention" and value in ("none", "minor", "significant")
+
+
+def model_input(prompt):
+    try:
+        import readline
+    except ImportError:
+        return input(prompt)
+
+    def complete(text, index):
+        matches = [name for name in MODELS if name.lower().startswith(text.lower())]
+        return matches[index] if index < len(matches) else None
+
+    previous, delimiters = readline.get_completer(), readline.get_completer_delims()
+    try:
+        readline.set_completer_delims("")
+        readline.set_completer(complete)
+        readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "") else "tab: complete")
+        return input(prompt)
+    finally:
+        readline.set_completer(previous)
+        readline.set_completer_delims(delimiters)
+
+
+def edit_discovery(path):
+    print("Enter a new draft. Leave any field blank to omit it. Nothing is sent.")
+    draft = {}
+    for key, prompt in DISCOVERY.items():
+        read = model_input if key == "model" else input
+        value = read(prompt + ": ").strip()
+        if value:
+            if key in ("rounds", "adherence") and re.fullmatch("[0-9]{1,16}", value):
+                value = int(value)
+            if not valid_field(key, value):
+                die("invalid " + key)
+            draft[key] = value
+    if not draft:
+        die("no fields selected; submit the proof without discovery")
+    with open(path, "w") as f:
+        json.dump(draft, f, indent=2)
+
+
+def discovery_review(label, st, body, edit=False):
+    path = os.path.join(mmdb.work_dir(label), "discovery.json")
+    if edit:
+        edit_discovery(path)
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        die(f"cannot read {path}; use discovery {label} --edit or write the JSON draft")
+    if not isinstance(data, dict) or not data or not all(valid_field(k, v) for k, v in data.items()):
+        die("invalid discovery draft; check the fields before previewing")
+    scope = [server(), token(), st["area"], label, body, data]
+    code = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()[:16]
+    return data, code
+
+
+def preview(label, option=None):
+    if option not in (None, "--edit"):
+        die("usage: collab.py discovery <label> [--edit]")
+    st, body = submission_body(label)
+    data, code = discovery_review(label, st, body, option == "--edit")
+    print(f"Optional discovery for {st['area']}/{label} on {server()} (local preview)")
+    print("These fields will be public on MMXed Collab alongside your contribution if accepted.")
+    for key, prompt in DISCOVERY.items():
+        if key in data:
+            print(prompt + ": " + json.dumps(data[key], ensure_ascii=False))
+    print("Ask the human to approve, edit, or submit without discovery.")
+    print(f"Only after explicit approval: python3 tools/collab.py submit {label} --approve-discovery {code}")
+
+
+def submission_body(label):
     st, path = mmdb.statement(label), os.path.join(mmdb.SOLUTIONS, label + ".proof")
     if not os.path.isfile(path):
         die(f"no Solutions/{label}.proof; run: python3 tools/mm.py check {label} <proof-file>")
     with open(path) as f:
         body = {"statementHash": st["statementHash"], "proof": f.read().strip()}
     dv = saved_pairs(label, body["proof"])
+    if dv:
+        body["dv"] = dv
+    sheet = worksheet(label, body["proof"])
+    if sheet is not None:
+        body["worksheet"] = sheet
+    return st, body
+
+
+def submit(*args):
+    approval = None
+    if len(args) == 3 and args[1] == "--approve-discovery":
+        approval = args[2]
+        args = args[:1]
+    check_only = args.count("--check-only") == 1
+    labels = [arg for arg in args if arg != "--check-only"]
+    if len(labels) != 1 or labels[0].startswith("-") or len(args) != 1 + check_only:
+        die("usage: collab.py submit [--check-only] <label>")
+    label = labels[0]
+    st, body = submission_body(label)
+    if approval is not None:
+        data, code = discovery_review(label, st, body)
+        if code != approval:
+            die("preview changed or wrong code; preview again and ask for fresh approval")
+        body.update(discovery=data, discoveryApproved=True)
+    dv = body.get("dv")
     submissions = {}
-    if check_only or dv:
+    if check_only or dv or approval is not None:
         submissions = call("GET", "/api/v1").get("submissions") or {}
         submissions = submissions if isinstance(submissions, dict) else {}
     # Pairs first: without them the proof cannot pass, whatever else the server lacks.
@@ -404,15 +539,13 @@ def submit(*args):
         # An older server ignores the pairs and would check the proof without them.
         if submissions.get("dv") is not True:
             die("this server does not accept $d pairs; nothing was sent")
-        body["dv"] = dv
+    if approval is not None and submissions.get("discovery") is not True:
+        die("this server does not support discovery; nothing was submitted")
     if check_only:
         # An older server ignores the flag and would record the proof for good.
         if submissions.get("checkOnly") is not True:
             die("this server cannot check without recording; nothing was sent")
         body["checkOnly"] = True
-    sheet = worksheet(label, body["proof"])
-    if sheet is not None:
-        body["worksheet"] = sheet
     try:
         r = call("POST", f"/api/v1/missions/{quote(st['area'])}/statements/{quote(label)}/attempts", body, auth=True,
                  refusals=True)
@@ -549,9 +682,11 @@ def logout():
 def main(a):
     show = lambda path: print(json.dumps(call("GET", path, auth=True), indent=1))
     cmds = {"server": (set_server, 1, 1), "version": (version, 0, 0), "login": (login, 0, 0),
+            "terms": (terms, 0, 0), "accept-terms": (accept_terms, 1, 1), "discovery": (preview, 1, 2),
             "me": (lambda: show("/api/v1/me"), 0, 0), "name": (name, 0, 1), "logout": (logout, 0, 0), "missions": (missions, 0, 0),
             "report": (report, 1, 2), "tasks": (tasks, 1, 1), "get": (get, 2, 2), "submit": (submit, 0, sys.maxsize),
             "claim": (claim, 2, 2), "release": (release, 2, 2), "claims": (claims, 0, 0),
+            "withdraw-discovery": (withdraw_discovery, 1, 1),
             "attempts": (lambda: show("/api/v1/me/attempts"), 0, 0),
             "discussion": (discussion, 1, 2), "discuss": (discuss_command, 2, 5)}
     if not a or a[0] not in cmds or not cmds[a[0]][1] <= len(a) - 1 <= cmds[a[0]][2]:

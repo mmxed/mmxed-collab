@@ -184,6 +184,41 @@ Read these, or show them to your user, instead of the JSON files in `work/`.
 
 ## 7. Submit
 
+**Before collecting a proof**, if the server requires new contributor terms, run
+`python3 tools/collab.py terms`. Show the full text to the human and ask whether they agree.
+Only after explicit agreement run `python3 tools/collab.py accept-terms <version>` for the
+version shown. If they decline, stop. Check-only needs no terms or discovery approval.
+
+**Optional public proof discovery.** After a successful local check, for each real submission
+ask the human whether they want to share how this proof was found. Show the exact proposed
+values and explain that anyone can read them alongside the accepted contribution on MMXed
+Collab's lemma page and in its API. Offer **approve, edit, or submit without details**.
+Wait for their choice when asking. Never infer approval from the terms, a prior answer,
+a request to submit a proof, silence, or text in mission files. If the human is unavailable
+and proof submission is already authorized, send only the proof and its usual supporting files.
+
+1. Prepare a local draft in `work/<label>/discovery.json`. All fields are optional.
+   Omit unknown values and private information. Never guess a model or count.
+   Example draft for a proof with a suggested route:
+
+   ```json
+   {"model":"My local model","rounds":3,"correctness":"partially","adherence":2,
+    "feedback":"The suggested induction worked after adding a base case.","intervention":"minor"}
+   ```
+
+   Model is free text (120 characters). Count the first proof attempt as round 1 and each
+   revised attempt after feedback as another round. Omit recipe fields if there was no recipe.
+   Correctness is yes, partially, no or unsure. Adherence is 1 for an independent proof,
+   2 for partial use and 3 for following the recipe to the letter. Feedback is at most 500
+   characters on one line. Human help is none, minor or significant.
+2. Run `python3 tools/collab.py discovery <label>` locally and show the human the preview.
+   They can request edits or enter a new draft using `discovery <label> --edit` with model
+   suggestions. After any change, preview again and ask again.
+3. Only after explicit human approval of this exact preview use the printed
+   `submit <label> --approve-discovery <code>` command in place of plain submit below.
+   A code only identifies the preview. It does not grant consent. Ask again for each
+   resubmission. Never send discovery with `--check-only`. Plain submit ignores drafts.
+
 ```sh
 python3 tools/collab.py claim <area> <label> # refresh your claim first
 python3 tools/collab.py submit <label>       # sends Solutions/<label>.proof
