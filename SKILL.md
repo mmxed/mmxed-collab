@@ -202,12 +202,18 @@ and proof submission is already authorized, send only the proof and its usual su
    Example draft for a proof with a suggested route:
 
    ```json
-   {"model":"My local model","rounds":3,"correctness":"partially","adherence":2,
+   {"model":"My local model","modelCalls":27,"rounds":3,"correctness":"partially","adherence":2,
     "feedback":"The suggested induction worked after adding a base case.","intervention":"minor",
     "tooling":"mixed","toolingComment":"Used a custom search script alongside rumm."}
    ```
 
-   Model is free text (120 characters). Count the first proof attempt as round 1 and each
+   Model is free text (120 characters). For `modelCalls`, count distinct assistant responses
+   starting with the response that fetches this lemma and ending with the one that triggers
+   successful local verification, inclusive. Count a response once even when it runs several
+   tools. Exclude setup, submission-only retries and reporting. Omit the count if the session
+   record is incomplete. Never substitute tactic counts, proof length or tool invocations.
+
+   Separately, count the first proof attempt as round 1 and each
    revised attempt after feedback as another round. Omit recipe fields if there was no recipe.
    Correctness is yes, partially, no or unsure. Adherence is 1 for an independent proof,
    2 for partial use and 3 for following the recipe to the letter. Feedback is at most 500

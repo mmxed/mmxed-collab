@@ -410,6 +410,7 @@ def accept_terms(version):
 MODELS = ("GPT-5.4", "Claude Opus 4.6", "Gemini 3 Pro")
 DISCOVERY = {
     "model": "Model (any name, e.g. " + ", ".join(MODELS) + ")",
+    "modelCalls": "Model calls (one per response from lemma fetch through verification)",
     "rounds": "Rounds (first attempt = 1)",
     "correctness": "Recipe correct? (yes/partially/no/unsure)",
     "adherence": "Recipe adherence (1 independent, 2 partial, 3 faithful)",
@@ -426,7 +427,7 @@ def valid_field(key, value):
     if key in ("model", "feedback", "toolingComment"):
         return (isinstance(value, str) and value.strip() and len(value) <= (120 if key == "model" else 500)
                 and not re.search(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\u2028-\u202e\u2066-\u2069]", value))
-    if key in ("rounds", "adherence"):
+    if key in ("modelCalls", "rounds", "adherence"):
         return type(value) is int and 1 <= value <= (3 if key == "adherence" else 2**53 - 1)
     if key == "correctness":
         return value in ("yes", "partially", "no", "unsure")
@@ -461,7 +462,7 @@ def edit_discovery(path):
         read = model_input if key == "model" else input
         value = read(prompt + ": ").strip()
         if value:
-            if key in ("rounds", "adherence") and re.fullmatch("[0-9]{1,16}", value):
+            if key in ("modelCalls", "rounds", "adherence") and re.fullmatch("[0-9]{1,16}", value):
                 value = int(value)
             if not valid_field(key, value):
                 die("invalid " + key)

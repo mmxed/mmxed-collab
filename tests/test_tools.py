@@ -877,7 +877,7 @@ class Claims(CollabLoopback):
         proof = self.ready_to_submit()
         self.replies["POST " + self.ATTEMPTS] = (200, {"verdict": "accepted"})
         draft = os.path.join(mmdb.work_dir("tst"), "discovery.json")
-        data = {"model": "Any local model", "rounds": 2, "adherence": 1,
+        data = {"model": "Any local model", "modelCalls": 19, "rounds": 2, "adherence": 1,
                 "tooling": "other", "toolingComment": "Local prover"}
         with open(draft, "w") as f:
             json.dump(data, f)
@@ -906,7 +906,7 @@ class Claims(CollabLoopback):
     def test_discovery_edit_changes_the_preview_without_sending(self):
         self.ready_to_submit()
         def edit(tooling, comment=""):
-            answers = ["Custom", "2", "unsure", "3", "", "none", tooling, comment]
+            answers = ["Custom", "19", "2", "unsure", "3", "", "none", tooling, comment]
             with unittest.mock.patch("builtins.input", side_effect=answers):
                 return self.run_collab("discovery", "tst", "--edit")
 
@@ -915,6 +915,8 @@ class Claims(CollabLoopback):
         second, _, code = edit("mixed", "Added custom search")
         self.assertEqual(code, 0)
         self.assertIn("Added custom search", second)
+        self.assertIn("Model calls", second)
+        self.assertIn(": 19", second)
         self.assertIn('"mixed"', second)
         self.assertNotIn("Tooling comment", first)
         self.assertEqual(edit("unknown")[2], 1)
