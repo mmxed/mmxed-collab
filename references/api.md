@@ -97,6 +97,9 @@ The body of a submission is JSON:
 
 The proof body is what goes between `$=` and `$.`, without them, with no `?`. The reply has
 `attempt`, `verdict`, `checkOnly`, `retryable` and sometimes `message` and `commit`.
+`rejected` means the proof was refused, and `message` says why. `error` means the server could
+not check or record the proof: `message` is general, and the cause is in the server's log under
+the `attempt` number, so give that number to the maintainer.
 
 `worksheet` is optional, but not free text. It must be in `.mmp` form, with `THEOREM=<label>` on line 1,
 and at most 262144 bytes of UTF-8. A larger one gets the proof `rejected`. The server stores the
