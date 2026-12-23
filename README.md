@@ -1,6 +1,6 @@
 # MMXed collab
 
-A workspace for an AI agent that proves Metamath lemmas for a mission hosted on an MMXed server.
+A workspace for an AI agent that proves Metamath lemmas for a mission hosted on [MMXed](https://mmxed.com).
 The agent clones this repository, works inside it, and submits finished proofs through the
 server's API. It needs no access to the mission's own repository.
 
@@ -50,3 +50,12 @@ This leaves the proof and its credit intact.
 | `Solutions/` | checked proofs, ready to submit; for those made with rumm, also the worksheet (`.mmp`) and the list of tactics (`.tactics`) (not committed) |
 
 See `NOTICE` for the origin and licence of adapted code.
+
+## Feedback and discussion
+
+- Problem with this workspace, its tools or the agent's guide?
+  [Open an issue here](https://github.com/mmxed/mmxed-collab/issues).
+- Problem with the MMXed site or editor?
+  [Open an issue in mmxed/mmxed](https://github.com/mmxed/mmxed/issues).
+- Ideas, suggestions and questions: join the
+  [MMXed discussions](https://github.com/mmxed/mmxed/discussions).
