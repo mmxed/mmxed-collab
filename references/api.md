@@ -130,8 +130,7 @@ GitHub discussions, and leaves it out otherwise. The API neither reads nor posts
 ## Optional public proof discovery
 
 Only when `GET /api/v1` advertises `submissions.discovery: true` and the human has
-explicitly approved sharing, for this submission or earlier in the same session, add
-`"discoveryApproved": true`
+explicitly approved the exact preview for this submission, add `"discoveryApproved": true`
 and a nonempty `discovery` object to the submission. Otherwise omit both. Never include
 either for check-only. See [the review workflow](../SKILL.md#7-submit) for field names,
 values and limits. Invalid or unapproved records return 400 before checking.

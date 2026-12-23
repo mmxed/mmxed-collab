@@ -17,7 +17,7 @@
     collab.py accept-terms <version>     only after the human agrees to this version
     collab.py discovery <label>          preview work/<label>/discovery.json locally
     collab.py discovery <label> --edit   edit optional fields with model suggestions
-    collab.py submit <label> --approve-discovery <code>   only after human approval, once per session
+    collab.py submit <label> --approve-discovery <code>   only after human review and approval
     collab.py submit <label>          submit Solutions/<label>.proof (an accepted proof is final)
     collab.py submit --check-only <label>   check without recording the lemma as proved
                                          (both send the worksheet Solutions/<label>.mmp if it belongs to the proof)
@@ -499,8 +499,8 @@ def preview(label, option=None):
     for key, prompt in DISCOVERY.items():
         if key in data:
             print(prompt + ": " + json.dumps(data[key], ensure_ascii=False))
-    print("Unless they already chose in this session, ask the human to approve, edit, or submit without discovery.")
-    print(f"Only after explicit approval, now or earlier in this session: python3 tools/collab.py submit {label} --approve-discovery {code}")
+    print("Ask the human to approve, edit, or submit without discovery.")
+    print(f"Only after explicit approval: python3 tools/collab.py submit {label} --approve-discovery {code}")
 
 
 def submission_body(label):
@@ -532,7 +532,7 @@ def submit(*args):
     if approval is not None:
         data, code = discovery_review(label, st, body)
         if code != approval:
-            die("preview changed or wrong code; preview again and use its code")
+            die("preview changed or wrong code; preview again and ask for fresh approval")
         body.update(discovery=data, discoveryApproved=True)
     dv = body.get("dv")
     submissions = {}

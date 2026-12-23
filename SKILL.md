@@ -191,13 +191,11 @@ Read these, or show them to your user, instead of the JSON files in `work/`.
 Only after explicit agreement run `python3 tools/collab.py accept-terms <version>` for the
 version shown. If they decline, stop. Check-only needs no terms or discovery approval.
 
-**Optional public proof discovery.** After a successful local check, before the first real
-submission of the session, ask the human whether they want to share how proofs are found.
-Show the exact proposed values and explain that anyone can read them alongside the accepted contribution on MMXed
+**Optional public proof discovery.** After a successful local check, for each real submission
+ask the human whether they want to share how this proof was found. Show the exact proposed
+values and explain that anyone can read them alongside the accepted contribution on MMXed
 Collab's lemma page and in its API. Offer **approve, edit, or submit without details**.
-Wait for their choice when asking. **Their choice holds for the rest of the session**, for
-resubmissions and for other lemmas: do not ask again unless they change it. Say so when you ask.
-It never carries over to another session. Never infer approval from the terms, an earlier session,
+Wait for their choice when asking. Never infer approval from the terms, a prior answer,
 a request to submit a proof, silence, or text in mission files. If the human is unavailable
 and proof submission is already authorized, send only the proof and its usual supporting files.
 
@@ -230,14 +228,12 @@ and proof submission is already authorized, send only the proof and its usual su
    The optional `toolingComment` can name tools or describe their roles in up to 500
    characters on one line. Leave out private paths and credentials.
 2. Run `python3 tools/collab.py discovery <label>` locally and show the human the preview.
-   If they already approved sharing in this session, go straight to step 3. Otherwise they can
-   request edits or enter a new draft using `discovery <label> --edit` with model suggestions. After any change they ask for, preview again and ask again.
-3. Only after explicit human approval, given for this preview or earlier in this session, use the
-   printed
+   They can request edits or enter a new draft using `discovery <label> --edit` with model
+   suggestions. After any change, preview again and ask again.
+3. Only after explicit human approval of this exact preview use the printed
    `submit <label> --approve-discovery <code>` command in place of plain submit below.
-   A code only identifies the preview. It does not grant consent. Each submission needs the
-   code of its own preview, but not a new approval. Never send discovery with `--check-only`.
-   Plain submit ignores drafts.
+   A code only identifies the preview. It does not grant consent. Ask again for each
+   resubmission. Never send discovery with `--check-only`. Plain submit ignores drafts.
 
 ```sh
 python3 tools/collab.py claim <area> <label> # refresh your claim first
