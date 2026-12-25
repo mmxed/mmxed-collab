@@ -4,15 +4,17 @@
     mm.py doctor [--online]              check local tools and optionally verify the saved token
     mm.py frame [--save] <label>...      statement, ordered hypotheses, rumm $f labels and $d
     mm.py search [--labels] '<text>'     statements containing the text (or labels, with *)
-    mm.py search --shape '<expression>'  whole conclusion without |-, optional ... for any token span;
-                                         a variable matches any variable of its type, consistently,
-                                         distinct ones distinct; exact-name matches listed first
+    mm.py search --shape '<expression>'  statements that conclude this (without |-; each ... for any
+                                         tokens): first the same up to the names of variables, then
+                                         more general ones, then the same without the antecedent or
+                                         with another one
     mm.py proof <label>                  the finished proof of a statement, step by step
     mm.py check <label> [<proof-file>] [--dv <a>,<b>]...
                                          verify a proof with metamath and metamath-knife
 
 frame, search and proof cover set.mm and the mission's own statements, which are marked
-[mission, proved] or [mission, open] as of the last `collab.py get`. `--save` also writes the frame to
+[mission, proved] or [mission, open] as of the last `collab.py get`. frame marks an unknown label
+`not found`, goes on with the others and exits 1. `--save` also writes the frame to
 cache/frames/. check reads Solutions/<label>.proof unless another file is given; run it before
 every submission. Each --dv adds one $d pair with a variable used only in the proof (prover.py proof
 passes the pairs rumm adopted); on == OK they are saved in Solutions/<label>.dv and submitted with the
@@ -21,9 +23,10 @@ proof. A pair of two statement variables is refused.
 import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mmdb
+import mmdb, unify
 from mmdb import ROOT, die
 
+MORE = 10         # how many statements of each further group search --shape shows
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -116,56 +119,80 @@ def frame(args):
     if not labels:
         die("frame needs a label")
     db = mmdb.load_area(mmdb.current_area())
+    missing = False
     for label in labels:
-        text = frame_text(db, mmdb.check_label(label))
+        if not has_frame(db, label):
+            print(f"  {label}: not found in set.mm or the mission")
+            missing = True
+            continue
+        text = frame_text(db, label)
         print(text)
         if save:
             folder = os.path.join(mmdb.CACHE, "frames")
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, label + ".txt"), "w") as f:
                 f.write(f"{db.stmts[label].comment}\n\n{text}\n")
+    if missing:
+        sys.exit(1)
 
 
 def shape_matcher(db, tokens):
-    """Match the whole expression, with one optional gap of zero or more tokens.
+    """Match the whole expression, where each `...` stands for zero or more tokens.
 
     A query token that is a variable of the database matches any variable of the same type, the
     same one at every occurrence, and distinct query variables match distinct variables; every
     other token is literal. The closure returns None, "exact" (the tokens are equal literally) or
     "renamed".
     """
-    if "..." in tokens:
-        gap = tokens.index("...")
-        prefix, suffix = tokens[:gap], tokens[gap + 1:]
-        if "..." in suffix:
-            die("--shape allows only one ... wildcard")
-    else:
-        prefix, suffix = tokens, None
+    parts = [[]]            # the tokens between the gaps
+    for t in tokens:
+        if t == unify.GAP:
+            parts.append([])
+        else:
+            parts[-1].append(t)
+    first, *middle = parts
+    last = middle.pop() if middle else None
+    middle = [part for part in middle if part]
 
     def kind(token):
         f = db.floats.get(token)
         return f.type if f else None
 
-    def matches(expr):
-        if suffix is None:
-            if len(expr) != len(prefix):
-                return None
-            pairs = list(zip(prefix, expr))
-        else:
-            if len(expr) < len(prefix) + len(suffix):
-                return None
-            pairs = list(zip(prefix, expr)) + list(zip(suffix, expr[len(expr) - len(suffix):]))
-        if all(q == e for q, e in pairs):
-            return "exact"
-        to, back = {}, {}
-        for q, e in pairs:
+    def renaming(part, expr, at, to, back):
+        """`to` and `back` extended so that `part` becomes the tokens of `expr` at `at`, or None."""
+        to, back = dict(to), dict(back)
+        for q, e in zip(part, expr[at:]):
             qt = kind(q)
             if qt is None:
                 if q != e:
                     return None
             elif kind(e) != qt or to.setdefault(q, e) != e or back.setdefault(e, q) != q:
                 return None
-        return "renamed"
+        return to, back
+
+    def literal(part, expr, at, to, back):
+        return (to, back) if expr[at:at + len(part)] == part else None
+
+    def place(expr, fits, n, start, end, to, back):
+        """Whether the middle parts from the n-th on fit, in order, into expr[start:end]."""
+        if n == len(middle):
+            return True
+        for at in range(start, end - sum(map(len, middle[n:])) + 1):
+            names = fits(middle[n], expr, at, to, back)
+            if names and place(expr, fits, n + 1, at + len(middle[n]), end, *names):
+                return True
+        return False
+
+    def matches(expr):
+        end = len(expr) - len(last or ())
+        if end < len(first) or (last is None and end != len(first)):
+            return None
+        for how, fits in (("exact", literal), ("renamed", renaming)):
+            names = fits(first, expr, 0, {}, {})
+            names = names and fits(last or [], expr, end, *names)
+            if names and place(expr, fits, 0, len(first), end, *names):
+                return how
+        return None
 
     return matches
 
@@ -196,11 +223,20 @@ def search(args, limit=40):
             found.append(label)
     found += renamed
     n = len(found)
-    for label in found[:limit]:
-        s = db.stmts[label]
-        hyps = f"   [{len(s.hyps)} hyp]" if s.hyps else ""
-        print(f"{label} {s.kind} {s.text()}{hyps}{mark(s)}")
+
+    def show(statements):
+        for s in statements:
+            hyps = f"   [{len(s.hyps)} hyp]" if s.hyps else ""
+            print(f"{s.label} {s.kind} {s.text()}{hyps}{mark(s)}")
+
+    show(db.stmts[label] for label in found[:limit])
     print(f"{n} match{'' if n == 1 else 'es'}" + (f" (first {limit} shown; refine the text)" if n > limit else ""))
+    if shape:
+        general, other = unify.hits(db, want.split(), skip=set(found), gap=True)
+        for title, more in (("more general", general), ("without the antecedent, or with another one", other)):
+            if more:
+                print(f"{title}: {len(more)}" + (f" (best {MORE} shown)" if len(more) > MORE else ""))
+                show(more[:MORE])
 
 
 # ---------- running metamath ----------

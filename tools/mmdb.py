@@ -235,7 +235,10 @@ def current_area():
 class Parser:
     """Parses formulas with the database's syntax axioms ($a whose typecode is not |-).
 
-    A tree is (label, {variable: tree}); a variable on its own is (its $f label, None)."""
+    A tree is (label, {variable: tree}); a variable on its own is (its $f label, None).
+
+    A node of the grammar is (axioms that end here, constant -> node, typecode of a variable -> node). The
+    variables are apart because a node can have thousands of constants."""
 
     def __init__(self, db, before=None):
         self.db, self.roots = db, {}
@@ -244,11 +247,12 @@ class Parser:
             s = db.stmts[label]
             if s.kind != "$a" or s.type == "|-" or s.hyps or (limit is not None and db.seq[label] >= limit):
                 continue
-            node = self.roots.setdefault(s.type, {})
+            node = self.roots.setdefault(s.type, ([], {}, {}))
             for sym in s.expr:
                 f = db.floats.get(sym)
-                node = node.setdefault(("v", f.type) if f else ("c", sym), {})
-            node.setdefault("end", []).append((label, [v for v in s.expr if v in db.floats]))
+                branches, key = (node[2], f.type) if f else (node[1], sym)
+                node = branches.setdefault(key, ([], {}, {}))
+            node[0].append((label, [v for v in s.expr if v in db.floats]))
 
     def parse(self, typecode, toks):
         """The tree of `toks`. A provable typecode (|-) is read as a wff."""
@@ -268,22 +272,22 @@ class Parser:
             f = self.db.floats.get(self.toks[pos])
             if f and f.type == typecode:
                 out.append((pos + 1, (f.label, None)))
-        self._walk(self.roots.get(typecode, {}), pos, [], out)
+        self._walk(self.roots.get(typecode, ([], {}, {})), pos, [], out)
         self.memo[key] = out
         return out
 
     def _walk(self, node, pos, kids, out):
-        for label, variables in node.get("end", ()):
+        ends, constants, types = node
+        for label, variables in ends:
             out.append((pos, (label, dict(zip(variables, kids)))))
         if pos >= len(self.toks):
             return
-        nxt = node.get(("c", self.toks[pos]))
+        nxt = constants.get(self.toks[pos])
         if nxt is not None:
             self._walk(nxt, pos + 1, kids, out)
-        for key, nxt in node.items():
-            if key != "end" and key[0] == "v":
-                for end, tree in self._at(key[1], pos):
-                    self._walk(nxt, end, kids + [tree], out)
+        for typecode, nxt in types.items():
+            for end, tree in self._at(typecode, pos):
+                self._walk(nxt, end, kids + [tree], out)
 
 
 def match(db, pattern, tree, subst):

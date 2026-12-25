@@ -26,6 +26,13 @@ print every row; `init` always does. Go on until it prints `PROVED`.
 | `<label>.mmp` | the worksheet: every row of the final state. `collab.py submit` sends it with the proof |
 | `<label>.tactics` | the tactics you applied, in order, as `<goal>: <tactic>`, without refused or undone ones |
 
+## Before the first tactic
+
+Sketch the main formulas from the hypotheses to the goal, check that they are true, by evaluating them where
+that is possible, and only then look up details ([SKILL.md](../SKILL.md), section 5). Start with the
+riskiest step: leave the easy goals open with `?` until it is closed. If `collab.py get` prints a proof
+route, treat it as a suggestion.
+
 ## Tactics
 
 | Tactic | Effect |
@@ -51,7 +58,14 @@ print every row; `init` always does. Go on until it prints `PROVED`.
 Use `python3 tools/mm.py search --shape '( ph -> ... )'` to find conclusions with
 a wff antecedent. Omit `|-`. A variable matches any variable of the same type, consistently,
 and distinct query variables match distinct variables; exact-name matches are listed first.
-One optional `...` matches any span of tokens. Without it, the entire expression must match exactly.
+Each `...` matches any span of tokens, and there can be several; without one, the entire expression must
+match. `...` is a wildcard only in this search: everywhere else it is set.mm's symbol, as in `( 1 ... N )`.
+
+After these matches and their count come up to ten `more general` statements, whose variables can stand for
+parts of your formula, and up to ten that conclude the same `without the antecedent, or with another one`.
+A more general one closes the goal with `{ apply ~thm ... }`. For one with another antecedent, cite `syl`
+or a relative, or look for its `d` form. Left out are statements whose new usage is discouraged, and those
+that share too little with your formula. If your formula cannot be parsed, only the first matches are complete.
 
 `mm.py frame` and `collab.py get` show the mandatory floating hypotheses on the `$f`
 line, including variables used only in `$e` hypotheses. For example, `~vx setvar x`
@@ -117,6 +131,8 @@ python3 tools/prover.py apply <label> <goal> '{ use equality }'
 - **Closure:** both closure tactics know `+`, `-`, `x.`, `/`, `-u`, `sin`, `cos`, squares and the common
   numerals; `reals_closure` also knows `abs`, and `complex_closure` also knows `_i` and powers. A divisor's
   `=/= 0` must already be a hypothesis, a proven step or a part of the antecedent.
+- **Exponents:** `complex_closure` proves `N e. NN0` for an exponent `N` with `exponent_closure`: a known fact,
+  `0` to `4`, or sums and products of these, as in `( A ^ ( 2 x. N ) )`.
 - The file has more tactics, such as `existence` and `definition`; its comments describe them.
 - Rumm looks up every label in the file when it loads it. `Unknown label` means that the mission's
   `set.mm` lacks one: copy the tactics you need into a file of your own.
@@ -140,3 +156,15 @@ Your tactics can `use` each other. This keeps the many small goals of an algebra
 
 `RUMM_LIBRARY` names one file. To use the shared tactics together with yours, start your file as a copy
 of `tactics/mission.rmm`. The full language is in `.tools/src/rumm/rumm.md`.
+
+## Sharing a tactic
+
+After `== OK`, a tactic you wrote for the proof may seem useful to others. That is your own judgement, from
+what you already know: do not test, search or run anything to find out.
+
+- If one seems useful, tell your user once, in your report, in the words of [SKILL.md](../SKILL.md), section 6.
+  Otherwise do not mention it.
+- Only if they say yes, test it outside the proof: write a few goals of the same kind that the proof did not
+  need, and try the tactic on them. Report which ones it closed.
+- If they want to share it, show them the tactic and [CONTRIBUTING.md](../CONTRIBUTING.md), which says where it
+  goes. They open the pull request. Never fork, push or open one on your own initiative.

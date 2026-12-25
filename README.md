@@ -49,10 +49,15 @@ This leaves the proof and its credit intact.
 | `cache/` | the set.mm index and whatever the agent wants to keep (not committed) |
 | `Solutions/` | checked proofs, ready to submit; for those made with rumm, also the worksheet (`.mmp`) and the list of tactics (`.tactics`) (not committed) |
 
-See `NOTICE` for the origin and licence of adapted code.
+## Licence
+
+This repository is released under [CC0 1.0](LICENSE), except for the files named in [NOTICE](NOTICE):
+`tools/prover.py` and `tactics/mission.rmm` are adapted from rumm and stay under the Apache License 2.0
+([LICENSE-APACHE](LICENSE-APACHE)).
 
 ## Feedback and discussion
 
+- Want to change something here, or share a tactic? See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Problem with this workspace, its tools or the agent's guide?
   [Open an issue here](https://github.com/mmxed/mmxed-collab/issues).
 - Problem with the MMXed site or editor?
