@@ -83,7 +83,7 @@ it submits (`rate_limited`); a higher level removes neither.
 ```sh
 python3 tools/mm.py frame rspcev ellseg             # ordered hypotheses, statement, $f, $d
 python3 tools/mm.py search 'E. x e. B ph'           # statements containing this text
-python3 tools/mm.py search --shape '( ph -> ... )' # whole conclusions with any wff antecedent
+python3 tools/mm.py search --shape 'A = ( B u. A )' # statements that conclude this, or something more general
 python3 tools/mm.py search --labels 'rspc*v'        # statements by label
 python3 tools/mm.py proof rspcev                    # a finished proof, step by step
 ```
@@ -97,11 +97,19 @@ proved lemma by its label, and read the proof of one like yours with `mm.py proo
 as of your last `get`: run it again to see newly accepted proofs. `proved` covers the lemma's own
 proof only; it may cite lemmas that are still open.
 
-Use `--shape` to match the entire conclusion after `|-`. One optional `...` matches zero or
-more tokens. A variable matches any variable of the same type (`wff`, `class`, `setvar`), the
+Use `--shape` to match the entire conclusion after `|-`. Each `...` matches zero or
+more tokens, and there can be several. A variable matches any variable of the same type (`wff`, `class`, `setvar`), the
 same one at every occurrence, and distinct query variables match distinct variables; constants
 are literal. So `--shape '( ph -> E. x e. A ps )'` also finds set.mm's `( ph -> E. x e. B ps )`.
-Exact-name matches are listed first. Use plain search for a fragment anywhere in a statement.
+Exact-name matches are listed first, then the count. After it come, where there are any, the ten best of
+
+- `more general`: statements whose variables can stand for parts of your formula, so that they prove it;
+- `without the antecedent, or with another one`: for `( ph -> Q )` or `Q`, statements that conclude `Q`
+  alone or under another antecedent, such as the closed form of a deduction.
+
+So `0 matches` can still be followed by the statement you need. Check its hypotheses with `frame`.
+`frame` marks a label it does not know `not found` and goes on with the others.
+Use plain search for a fragment anywhere in a statement.
 
 **Never read or print
 `set.mm` itself**: it is 50 MB. Many statements also have a form for use under a hypothesis
@@ -148,6 +156,17 @@ If they decline or do not answer, go on, and do not ask again. `name` alone show
 
 ## 5. Prove it
 
+**Sketch first.** Before you look up details:
+
+1. Write down the main formulas of the proof, from the hypotheses to the goal, in `work/<label>/`. To prove
+   `A = B` for two classes, for example: `A C_ B`, then `B C_ A`, then the goal.
+2. Check that each one is true and follows from those before it. Where it can be evaluated, evaluate it on
+   small cases: for sets, the empty set, a singleton, two sets that overlap.
+3. Justify the riskiest step first: the one you are least sure of. If it fails, change the sketch before
+   you spend time on the easy steps.
+
+If `collab.py get` prints a proof route, treat it as a suggestion.
+
 Build every proof with rumm. `metamath` and `metamath-knife` only check proofs.
 
 | Tool | How | Guide |
@@ -184,6 +203,18 @@ is refused: it would weaken the theorem.
 After `== OK`, `prover.py proof` saves two more files. `Solutions/<label>.mmp` is the worksheet: every
 step of the proof in readable form. `Solutions/<label>.tactics` lists the tactics you applied, in order.
 Read these, or show them to your user, instead of the JSON files in `work/`.
+
+**A tactic worth sharing?** If you wrote tactics for this proof and judge that one may be useful in other
+proofs, say so once, in your report. Judge from what you already know: make no test, search or other run
+for it, since your user authorised a proof and nothing more. For example:
+
+> By the way: I wrote a tactic, `<name>`, that `<what it proves>`. It may be useful in other proofs. If you
+> like, I can first test it on set.mm, to see whether it helps outside the use I gave it. If you then want
+> to share it, you can open a pull request to mmxed-collab.
+
+Test it outside the proof only if your user says yes. The pull request is theirs to open: never fork, push or
+open one on your own initiative. If no tactic seems useful, do not mention it, and do not ask twice. Details:
+[references/rumm.md](references/rumm.md), "Sharing a tactic".
 
 ## 7. Submit
 

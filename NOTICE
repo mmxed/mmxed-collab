@@ -1,3 +1,7 @@
+This repository is released under CC0 1.0 (see LICENSE), with two exceptions: tools/prover.py and
+tactics/mission.rmm are adapted from rumm and stay under the Apache License 2.0 (see
+LICENSE-APACHE).
+
 tools/prover.py is adapted from rumm/examples/agentic-poc/prover.py in
 https://github.com/tirix/rumm (commit 5262042), licensed under the Apache License 2.0
 (see LICENSE-APACHE). The changes are listed at the top of the file.

@@ -4,7 +4,7 @@ import contextlib, hashlib, http.server, io, json, os, re, shutil, socket, subpr
 import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
-import collab, discuss, mm, mmdb, prover
+import collab, discuss, mm, mmdb, prover, unify
 
 # A real set.mm, for the test of tactics/mission.rmm. Read before setUp moves the folders.
 SETMM = os.environ.get("SETMM") or os.path.join(mmdb.DOWNLOADS, "set.mm")
@@ -43,6 +43,8 @@ same $a |- ( ph -> ( ph -> ph ) ) $.
 imp $a |- ( ph -> ps ) $.
 eqx $a |- x = x $.
 """
+# Rumm's grammar check refuses the `longer` and `eqx` statements, which the tests with rumm do not need.
+RUMM_BASE, RUMM_MISSION = BASE.split("${ $d x A")[0], MISSION.split("eqx $a")[0]
 
 
 class Base(unittest.TestCase):
@@ -54,14 +56,18 @@ class Base(unittest.TestCase):
             self.addCleanup(setattr, mmdb, name, old)
             setattr(mmdb, name, os.path.join(self.dir, name.lower()))
         os.makedirs(mmdb.DOWNLOADS)
-        for name, text in (("set.mm", BASE), ("demo.mm", MISSION)):
-            with open(os.path.join(mmdb.DOWNLOADS, name), "w") as f:
-                f.write(text)
+        self.write_files(BASE, MISSION)
         os.makedirs(mmdb.work_dir("tst"))
         with open(os.path.join(mmdb.work_dir("tst"), "statement.json"), "w") as f:
             json.dump({"area": "demo"}, f)
         with contextlib.redirect_stderr(io.StringIO()):
             self.db = mmdb.load_area("demo")
+
+    @staticmethod
+    def write_files(base, mission):
+        for name, text in (("set.mm", base), ("demo.mm", mission)):
+            with open(os.path.join(mmdb.DOWNLOADS, name), "w") as f:
+                f.write(text)
 
     def out(self, f, *a):
         buf, code = io.StringIO(), 0
@@ -103,11 +109,30 @@ class Tools(Base):
         with open(os.path.join(mmdb.CACHE, "frames", "tst.txt")) as f:
             self.assertIn("~wch wff ch", f.read())
 
+    def test_frame_goes_on_after_an_unknown_label(self):
+        text, code = self.out(mm.main, ["frame", "nosuch", "eqid"])
+        self.assertEqual(code, 1)
+        self.assertRegex(text, r"nosuch: not found")
+        self.assertIn("eqid $a |- A = A", text)
+
+    @staticmethod
+    def shape_groups(text):
+        """The output of search --shape: the lines of the matches, the count line, {title line: labels}."""
+        lines = text.splitlines()
+        n = next(i for i, line in enumerate(lines) if re.match(r"\d+ match(es)?\b", line))
+        groups = {}
+        for line in lines[n + 1:]:
+            if re.search(r": \d+( \(best \d+ shown\))?$", line):
+                labels = groups[line] = []
+            else:
+                labels.append(line.split()[0])
+        return lines[:n], lines[n], groups
+
     def test_search_shape(self):
         def results(query):
             text, code = self.out(mm.main, ["search", "--shape", query])
             self.assertEqual(code, 0)
-            return {line.split()[0] for line in text.splitlines()[:-1]}
+            return {line.split()[0] for line in self.shape_groups(text)[0]}
 
         everyeq = {"eqid", "other", "done", "partial"}
         self.assertEqual(results("A  = A"), everyeq)
@@ -128,13 +153,66 @@ class Tools(Base):
         self.assertFalse(results("A = ... = A"))
         # Exact-name matches first, each group in database order; the cap counts the combined order.
         text, _ = self.out(mm.main, ["search", "--shape", "B = B"])
-        self.assertEqual([line.split()[0] for line in text.splitlines()[:-1]], ["done", "partial", "eqid", "other"])
+        self.assertEqual([line.split()[0] for line in self.shape_groups(text)[0]], ["done", "partial", "eqid", "other"])
         text, _ = self.out(mm.search, ["--shape", "B = B"], 2)
-        self.assertEqual([line.split()[0] for line in text.splitlines()[:-1]], ["done", "partial"])
-        self.assertEqual(text.splitlines()[-1], "4 matches (first 2 shown; refine the text)")
+        self.assertEqual([line.split()[0] for line in self.shape_groups(text)[0]], ["done", "partial"])
+        self.assertEqual(self.shape_groups(text)[1], "4 matches (first 2 shown; refine the text)")
+        self.assertEqual(results("... = ..."), everyeq | {"df-x", "eqx", "longer"})
         with contextlib.redirect_stderr(io.StringIO()):
-            for args in (["--shape", "... = ..."], ["--labels", "--shape", "ph"]):
-                self.assertEqual(self.out(mm.search, args)[1], 1)
+            self.assertEqual(self.out(mm.search, ["--labels", "--shape", "ph"])[1], 1)
+
+    def test_search_shape_several_gaps(self):
+        def results(query):
+            return [line.split()[0] for line in self.shape_groups(self.out(mm.search, ["--shape", query])[0])[0]]
+
+        self.assertEqual(results("( ... -> ... = ... )"), ["longer"])
+        self.assertEqual(results("( ph -> ( ... -> ph ... )"), ["ax-1", "dume", "same"])
+        self.assertEqual(results("... ( ph -> ... ph ... )"), ["ax-1", "ax-dum", "dum", "dume", "same"])
+        self.assertEqual(results("... A. ... A. ..."), [])
+
+    def test_search_shape_wider(self):
+        def search(query):
+            matches, count, groups = self.shape_groups(self.out(mm.search, ["--shape", query])[0])
+            return len(matches), count, groups
+
+        # More general: A stands for `x`, and ph for `A. x ph`. `imp` shares too little.
+        n, count, groups = search("( A. x ph -> ( ps -> A. x ph ) )")
+        self.assertEqual((n, count), (0, "0 matches"))
+        self.assertEqual(groups, {"more general: 2": ["ax-1", "dume"]})
+        # `longer` concludes A = A under an antecedent of its own.
+        self.assertEqual(search("A = x")[2], {"more general: 1": ["df-x"]})
+        other = "without the antecedent, or with another one: 1"
+        self.assertEqual(search("x = x")[2], {
+            "more general: 5": ["eqid", "other", "done", "partial", "df-x"], other: ["longer"]})
+        # The closed form of a deduction, and the same conclusion under another antecedent.
+        n, count, groups = search("( ps -> x = x )")
+        self.assertEqual((n, count), (0, "0 matches"))
+        closed = groups["without the antecedent, or with another one: 7"]
+        self.assertEqual(set(closed), {"eqid", "other", "done", "partial", "df-x", "eqx", "longer"})
+        self.assertEqual(closed[-1], "longer")          # the longest statement comes last
+        # At most mm.MORE of a group are shown.
+        with unittest.mock.patch.object(mm, "MORE", 2):
+            self.assertEqual(search("x = x")[2], {
+                "more general: 5 (best 2 shown)": ["eqid", "other"], other: ["longer"]})
+
+    def test_dots_are_a_wildcard_only_in_a_search(self):
+        dots = """$c ... NN $.  $v M N $.  cM $f class M $.  cN $f class N $.
+            cfz $a class ( M ... N ) $.  cnn $a class NN $.
+            fz $a |- ( M ... N ) = NN $.  pl $a |- ( M = N -> N = M ) $."""
+        self.write_files(BASE, MISSION + dots)
+        db = mmdb.load_area("demo")
+
+        def labels(query, gap):
+            return [s.label for group in unify.hits(db, query.split(), gap=gap) for s in group]
+
+        self.assertIn("fz", labels("( x ... y ) = NN", False))
+        self.assertNotIn("fz", labels("( x = y ) = NN", False))
+        self.assertNotIn("fz", labels("... = NN", False))
+        self.assertIn("fz", labels("... = NN", True))
+        self.assertNotIn("pl", labels("( x ... y = x )", False))
+        self.assertIn("pl", labels("( x ... y = x )", True))
+        # Plain search takes the symbol literally too.
+        self.assertIn("1 match\n", self.out(mm.search, ["( M ... N )"])[0])
 
     def test_show_proof(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -195,9 +273,7 @@ class Tools(Base):
 
     @unittest.skipUnless(mm.tool("rumm", required=False), "rumm is not installed")
     def test_long_requests_reach_rumm(self):
-        # Rumm's grammar check refuses the `longer` statement, which this test does not need.
-        with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "w") as f:
-            f.write(BASE.split("${ $d x A")[0])
+        self.write_files(RUMM_BASE, RUMM_MISSION)
         steps = [dict(s) for s in self.steps[:3]]
         for n in range(1, 400):       # well over the size of a pipe buffer
             steps.append({"label": f"s{n}", "expr": "|- ch", "ref": "mp", "hyps": ["1", "2"]})
@@ -212,8 +288,7 @@ class Tools(Base):
 
     @unittest.skipUnless(mm.tool("rumm", required=False), "rumm is not installed")
     def test_prover_from_start_to_proof(self):
-        with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "w") as f:
-            f.write(BASE.split("${ $d x A")[0])
+        self.write_files(RUMM_BASE, RUMM_MISSION)
         with contextlib.redirect_stderr(io.StringIO()):
             text, _ = self.out(prover.main, ["init", "tst"])
             text, code = self.out(prover.main, ["apply", "tst", "qed", "{ apply ~mp ? ! }", "--open"])
@@ -242,7 +317,9 @@ class Tools(Base):
             "zzre": ("reals_closure", "( ( A e. RR /\\ B e. RR ) -> ( ( A x. B ) - ( A + B ) ) e. RR )"),
             "zzre2": ("reals_closure", "( ( A e. CC /\\ B e. RR ) -> ( ( abs ` A ) + ( ( sin ` B ) ^ 2 ) ) e. RR )"),
             "zzcc": ("complex_closure", "( ( ( A e. CC /\\ B e. RR ) /\\ B =/= 0 ) ->"
-                                        " ( ( ( A ^ 3 ) - ( _i x. 2 ) ) / B ) e. CC )")}
+                                        " ( ( ( A ^ 3 ) - ( _i x. 2 ) ) / B ) e. CC )"),
+            "zzexp": ("complex_closure", "( ph -> ( 2 ^ ( 1 + 1 ) ) e. CC )"),
+            "zzexp2": ("complex_closure", "( ( A e. CC /\\ N e. NN0 ) -> ( A ^ ( 2 x. N ) ) e. CC )")}
         with open(os.path.join(mmdb.DOWNLOADS, "demo.mm"), "w") as f:
             f.write("$[ set.mm $]\n" + "".join(f"{k} $p |- {g} $= ? $.\n" for k, (_, g) in goals.items()))
         library = os.path.join(mm.ROOT, "tactics", "mission.rmm")

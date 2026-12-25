@@ -3,7 +3,8 @@
 // Adapted from set.rmm in https://github.com/tirix/rumm (commit 6e3ab4c, Apache-2.0).
 // Changes: removed the `load` line and the example proofs, which need rumm's own example
 // database; corrected `dedution` in deduction_apply; added the `-u` case to equality;
-// extended reals_closure, and added complex_closure with its helpers.
+// extended reals_closure, and added complex_closure with its helpers, of which exponent_closure
+// also accepts sums and products.
 //
 // Rumm looks up every label below when it loads the file, so all must exist in the mission's set.mm.
 
@@ -384,12 +385,17 @@ tactics reals_closure ()
 	}
 }
 
-// Prove that an exponent is a nonnegative integer: a known fact, or one of `0` .. `4`.
+// Prove that an exponent is a nonnegative integer: a known fact, one of `0` .. `4`, or sums and
+// products of these.
 tactics exponent_closure ()
 { try
 	{ use deduction }
 	{ apply ~0nn0 } { apply ~1nn0 } { apply ~2nn0 } { apply ~3nn0 } { apply ~4nn0 }
 	{ match goal $ ( &W1 -> &C1 e. NN0 ) $ { apply ~a1i { use exponent_closure } } }
+	{ match goal
+		$ ( &W1 -> ( &C1 + &C2 ) e. NN0 ) $ { apply ~nn0addcld { use exponent_closure } { use exponent_closure } }
+		$ ( &W1 -> ( &C1 x. &C2 ) e. NN0 ) $ { apply ~nn0mulcld { use exponent_closure } { use exponent_closure } }
+	}
 }
 
 // The closed facts `0 e. CC` .. `9 e. CC`, `_pi e. CC` and `_i e. CC`, also under an antecedent.
