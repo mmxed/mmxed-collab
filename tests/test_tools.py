@@ -239,7 +239,10 @@ class Tools(Base):
             "zzfv": ("equality", "( t = 0 -> ( B = ( ( F ` t ) + A ) <-> B = ( ( F ` 0 ) + A ) ) )"),
             "zzneg": ("equality", "( t = 0 -> ( B = ( -u t + A ) <-> B = ( -u 0 + A ) ) )"),
             "zzboth": ("equality", "( t = 0 -> ( ( t x. A ) = ( t + B ) <-> ( 0 x. A ) = ( 0 + B ) ) )"),
-            "zzre": ("reals_closure", "( ( A e. RR /\\ B e. RR ) -> ( ( A x. B ) - ( A + B ) ) e. RR )")}
+            "zzre": ("reals_closure", "( ( A e. RR /\\ B e. RR ) -> ( ( A x. B ) - ( A + B ) ) e. RR )"),
+            "zzre2": ("reals_closure", "( ( A e. CC /\\ B e. RR ) -> ( ( abs ` A ) + ( ( sin ` B ) ^ 2 ) ) e. RR )"),
+            "zzcc": ("complex_closure", "( ( ( A e. CC /\\ B e. RR ) /\\ B =/= 0 ) ->"
+                                        " ( ( ( A ^ 3 ) - ( _i x. 2 ) ) / B ) e. CC )")}
         with open(os.path.join(mmdb.DOWNLOADS, "demo.mm"), "w") as f:
             f.write("$[ set.mm $]\n" + "".join(f"{k} $p |- {g} $= ? $.\n" for k, (_, g) in goals.items()))
         library = os.path.join(mm.ROOT, "tactics", "mission.rmm")

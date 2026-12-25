@@ -157,7 +157,8 @@ Build every proof with rumm. `metamath` and `metamath-knife` only check proofs.
 
 `export RUMM_LIBRARY=tactics/mission.rmm` loads shared tactics that close routine goals in one step:
 `{ use equality }` for substitutions such as the one `rspcev` needs, `{ use reals_closure }` for
-`e. RR` ([references/rumm.md](references/rumm.md), "Shared tactics").
+`e. RR`, `{ use complex_closure }` for `e. CC` ([references/rumm.md](references/rumm.md), "Shared
+tactics").
 
 Keep all your files for a lemma in `work/<label>/`.
 

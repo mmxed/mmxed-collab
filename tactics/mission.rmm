@@ -2,7 +2,8 @@
 //
 // Adapted from set.rmm in https://github.com/tirix/rumm (commit 6e3ab4c, Apache-2.0).
 // Changes: removed the `load` line and the example proofs, which need rumm's own example
-// database; corrected `dedution` in deduction_apply; added the `-u` case to equality.
+// database; corrected `dedution` in deduction_apply; added the `-u` case to equality;
+// extended reals_closure, and added complex_closure with its helpers.
 //
 // Rumm looks up every label below when it loads the file, so all must exist in the mission's set.mm.
 
@@ -351,11 +352,21 @@ tactics construction_hyp ( @U )
 	}
 }
 
+// The closed facts `0 e. RR` .. `; 1 0 e. RR` and `_pi e. RR`, also under an antecedent.
+tactics real_constant ()
+{ try
+	{ apply ~0re } { apply ~1re } { apply ~2re } { apply ~3re } { apply ~4re }
+	{ apply ~5re } { apply ~6re } { apply ~7re } { apply ~8re } { apply ~9re }
+	{ apply ~10re } { apply ~pire }
+	{ match goal $ ( &W1 -> &C1 e. RR ) $ { apply ~a1i { use real_constant } } }
+}
+
 // Prove that an expression is a real number, deduction version
 tactics reals_closure ()
 { try
 	{ apply ~a1i ! }
 	{ use deduction }
+	{ use real_constant }
 	{ match goal
 		$ ( &W1 -> &C1 e. RR ) $ { match $ &C1 $
 			$ -u &C2 $ { apply ~renegcld { use reals_closure } }
@@ -364,8 +375,60 @@ tactics reals_closure ()
 			$ ( &C2 x. &C3 ) $ { apply ~remulcld { use reals_closure } { use reals_closure } }
 			$ ( &C2 / 2 ) $ { apply ~rehalfcld { use reals_closure } }
 			$ ( &C2 / &C3 ) $ { apply ~redivcld { use reals_closure } { use reals_closure } { use deduction } }
+			$ ( &C2 ^ 2 ) $ { apply ~resqcld { use reals_closure } }
+			$ ( sin ` &C2 ) $ { apply ~resincld { use reals_closure } }
+			$ ( cos ` &C2 ) $ { apply ~recoscld { use reals_closure } }
+			$ ( abs ` &C2 ) $ { apply ~abscld { use complex_closure } }
 		}
 		$ &C1 e. RR $ !
+	}
+}
+
+// Prove that an exponent is a nonnegative integer: a known fact, or one of `0` .. `4`.
+tactics exponent_closure ()
+{ try
+	{ use deduction }
+	{ apply ~0nn0 } { apply ~1nn0 } { apply ~2nn0 } { apply ~3nn0 } { apply ~4nn0 }
+	{ match goal $ ( &W1 -> &C1 e. NN0 ) $ { apply ~a1i { use exponent_closure } } }
+}
+
+// The closed facts `0 e. CC` .. `9 e. CC`, `_pi e. CC` and `_i e. CC`, also under an antecedent.
+tactics complex_constant ()
+{ try
+	{ apply ~0cn } { apply ~ax-1cn } { apply ~2cn } { apply ~3cn } { apply ~4cn }
+	{ apply ~5cn } { apply ~6cn } { apply ~7cn } { apply ~8cn } { apply ~9cn }
+	{ apply ~picn } { apply ~ax-icn }
+	{ match goal $ ( &W1 -> &C1 e. CC ) $ { apply ~a1i { use complex_constant } } }
+}
+
+// Prove that an expression is a complex number, deduction version.
+// A divisor's `=/= 0` must be a hypothesis, a proven step or a part of the antecedent.
+// Last come the up-casts from RR, NN0 and NN.
+tactics complex_closure ()
+{ try
+	{ apply ~a1i ! }
+	{ use deduction }
+	{ use complex_constant }
+	{ match goal
+		$ ( &W1 -> &C1 e. CC ) $ { match $ &C1 $
+			$ -u &C2 $ { apply ~negcld { use complex_closure } }
+			$ ( &C2 + &C3 ) $ { apply ~addcld { use complex_closure } { use complex_closure } }
+			$ ( &C2 - &C3 ) $ { apply ~subcld { use complex_closure } { use complex_closure } }
+			$ ( &C2 x. &C3 ) $ { apply ~mulcld { use complex_closure } { use complex_closure } }
+			$ ( &C2 / &C3 ) $ { apply ~divcld { use complex_closure } { use complex_closure } { use deduction } }
+			$ ( &C2 ^ 2 ) $ { apply ~sqcld { use complex_closure } }
+			$ ( &C2 ^ &C3 ) $ { apply ~expcld { use complex_closure } { use exponent_closure } }
+			$ ( sin ` &C2 ) $ { apply ~sincld { use complex_closure } }
+			$ ( cos ` &C2 ) $ { apply ~coscld { use complex_closure } }
+		}
+	}
+	{ match goal
+		$ ( &W1 -> &C1 e. CC ) $ { try
+			{ apply ~recnd { use reals_closure } }
+			{ apply ~nn0cnd { use deduction } }
+			{ apply ~nncnd { use deduction } }
+		}
+		$ &C1 e. CC $ { try { apply ~recni ! } { apply ~nn0cni ! } { apply ~nncni ! } }
 	}
 }
 

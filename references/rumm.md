@@ -106,6 +106,7 @@ python3 tools/prover.py apply <label> <goal> '{ use equality }'
 |---|---|
 | `{ use equality }` | `( t = 0 -> ( X = ( A O t ) <-> X = ( A O 0 ) ) )`: the same formula or class with equals put for equals |
 | `{ use reals_closure }` | `( ph -> ( A x. ( B + C ) ) e. RR )`, from `A e. RR`, `B e. RR` and `C e. RR` in the antecedent or the hypotheses |
+| `{ use complex_closure }` | `( ph -> ( ( A ^ 2 ) / ( 2 x. B ) ) e. CC )`, from `A e. CC`, `B e. RR` and `( 2 x. B ) =/= 0` in the antecedent or the hypotheses |
 | `{ use deduction }` | `( ( ph /\ ps ) -> ps )`: a part of the antecedent, a hypothesis, or a conjunction of these |
 
 - **Witnesses:** `equality` proves the substitution hypothesis of `rspcev`. Fix the bound variable and
@@ -113,6 +114,9 @@ python3 tools/prover.py apply <label> <goal> '{ use equality }'
   membership and the instantiated formula separately.
 - A tactic either closes the whole goal or fails and leaves the state as it was. `equality` does not
   know every operation; where it stops, apply the congruence theorem yourself and use it on what is left.
+- **Closure:** both closure tactics know `+`, `-`, `x.`, `/`, `-u`, `sin`, `cos`, squares and the common
+  numerals; `reals_closure` also knows `abs`, and `complex_closure` also knows `_i` and powers. A divisor's
+  `=/= 0` must already be a hypothesis, a proven step or a part of the antecedent.
 - The file has more tactics, such as `existence` and `definition`; its comments describe them.
 - Rumm looks up every label in the file when it loads it. `Unknown label` means that the mission's
   `set.mm` lacks one: copy the tactics you need into a file of your own.
