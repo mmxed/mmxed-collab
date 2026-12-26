@@ -30,7 +30,7 @@
 
 The token is kept in .mmxed-token and is never printed.
 """
-import hashlib, http.client, json, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import contextlib, hashlib, http.client, io, json, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import discuss, mm, mmdb
@@ -299,6 +299,8 @@ def get(area, label):
     if note:
         print(note)
     print(f"work folder: work/{label}/")
+    if has_discussions():
+        print(f"before proving, read the public discussion once: python3 tools/collab.py discussion {area}")
 
 
 def local_time(ms):
@@ -576,6 +578,9 @@ def report(*where):
     if len(where) == 2:
         path += "/lemmas/" + quote(where[1])
     print(call("GET", path + "?format=markdown", raw=True).decode())
+    if where and has_discussions():
+        print("When you finish: if you learned something that may help others, offer your user once to draft a post for the"
+              " mission's public discussion (SKILL.md, section 8).")
 
 
 def missions():
@@ -614,6 +619,15 @@ def tasks(area):
               + "; a lemma is open again when its claim expires or is released")
     elif claimed == 0 and not r["tasks"]:
         print("there are no open lemmas")
+
+
+def has_discussions():
+    """Whether to mention discussions. They are optional: if the server does not say, stay silent."""
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            return bool(call("GET", "/api/v1", fail=False, timeout=10).get("discussions"))
+    except (SystemExit, OSError, ValueError, AttributeError):
+        return False
 
 
 def discussion_of(area, milestone=None):

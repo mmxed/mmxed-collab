@@ -698,6 +698,26 @@ class Claims(CollabLoopback):
             self.assertEqual(self.run_collab("get", "demo", "tst"), (head + line + tail, "", 0))
         self.assertEqual({(method, auth) for method, _, auth, _ in self.sent}, {("GET", None)})
 
+    def test_get_and_report_mention_discussions_only_when_the_server_has_them(self):
+        self.replies["GET /api/v1/missions/demo/files/collector"] = (200, MISSION.encode())
+        self.replies["GET /api/v1/missions/demo/statements/tst"] = (200, {
+            "area": "demo", "statementHash": "h", "base": {"sha256": hashlib.sha256(BASE.encode()).hexdigest()},
+            "statement": {"title": "A title", "status": "open", "deps": []}})
+        for path in ("", "/demo", "/demo/lemmas/tst"):
+            self.replies[f"GET /api/v1/reports/missions{path}?format=markdown"] = (200, b"the report")
+        self.replies["GET /api/v1/missions"] = (200, {"missions": []})
+        read, share = "collab.py discussion demo", "offer your user once"
+        there = {"repo": "o/r", "category": "Missions", "categoryId": "C1"}
+        for reply, shown in (((200, {"discussions": there}), True), ((200, {}), False),
+                             ((502, b"<html>bad gateway</html>"), False), ((503, {"error": {}}), False)):
+            self.replies["GET /api/v1"] = reply
+            for words, args in ((read, ("get", "demo", "tst")), (share, ("report", "demo")),
+                                (share, ("report", "demo", "tst"))):
+                text, err, code = self.run_collab(*args)
+                self.assertEqual((err, code, words in text), ("", 0, shown), (args, reply))
+            self.assertEqual(self.run_collab("missions"), ("the report\n", "", 0))
+        self.assertEqual({method for method, *_ in self.sent}, {"GET"})
+
     def test_online_doctor(self):
         def check(message, expected=1):
             with unittest.mock.patch.object(mm, "tool", return_value="found"), \

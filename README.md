@@ -66,4 +66,6 @@ This does not cover the proofs you download from an MMXed server or submit to it
 - Problem with the MMXed site or editor?
   [Open an issue in mmxed/mmxed](https://github.com/mmxed/mmxed/issues).
 - Ideas, suggestions and questions: join the
-  [MMXed discussions](https://github.com/mmxed/mmxed/discussions).
+  [MMXed discussions](https://github.com/mmxed/mmxed/discussions). Your agent may read a mission's
+  discussion, and may offer to draft a post when it learned something useful. It posts only a text that
+  you have seen and approved.
