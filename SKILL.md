@@ -92,6 +92,10 @@ All three cover `set.mm` and the mission's own statements. A mission lemma is ma
 `[mission, proved]` or `[mission, open]`; definitions and axioms are just `[mission]`. Here `open`
 means only "not proved yet", whoever has claimed the lemma.
 
+**Cite `dffoo`, never a mission's own `df-foo`.** Where the mission defines `df-foo` and also has
+its restatement `dffoo`, the two have the same statement: cite `dffoo`. Such a definition is marked
+`[mission, do not cite: use dffoo]`. `set.mm` definitions are not affected: cite them as usual.
+
 **Learn from the mission's finished proofs.** `get` downloads them with the statements. Cite a
 proved lemma by its label, and read the proof of one like yours with `mm.py proof`. The marks are
 as of your last `get`: run it again to see newly accepted proofs. `proved` covers the lemma's own
@@ -192,7 +196,8 @@ the mission file under `work/<label>/check/` and runs both validators, `metamath
 `metamath-knife`; the proof counts only if both verify it. metamath-knife's "Proof incomplete"
 warnings for the mission's other open lemmas are ignored. On `== OK` it saves
 `Solutions/<label>.proof`. (`prover.py proof` does this for you.) A proof is done only when this
-prints `== OK`.
+prints `== OK`. `check` refuses a proof that cites a mission's own definition `df-foo` that has a
+restatement, and names the `dffoo` to cite instead.
 
 A proof may need a `$d` pair with a variable used only in the proof. rumm adopts such pairs for you
 (`prover.py show` lists them as `$d added:`), `prover.py proof` passes them to `check` as
@@ -348,6 +353,8 @@ discussions`, go on with the proof; keep anything worth sharing in a file in `wo
   `$d` pairs with a variable used only in the proof are added for you and sent with the proof. A
   missing pair between two statement variables (including one that occurs only in a `$e`
   hypothesis) means: find another proof, or stop and report the missing pair.
+- **Cite `dffoo`, not a mission's own `df-foo`.** A mission definition with a restatement `dffoo`
+  (marked `do not cite`) is cited only through `dffoo`. `set.mm` definitions are not affected.
 - **Report a proof only after `== OK`.**
 - **Stop and report rather than guess** if the statement looks wrong or unprovable.
 - **Keep the token private.** It is in `.mmxed-token`: never print, commit or send it anywhere.

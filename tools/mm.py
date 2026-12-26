@@ -86,11 +86,32 @@ def doctor(online=False):
 
 # ---------- lookups ----------
 
-def mark(s):
+def restatement(db, label):
+    """The `dffoo` to cite instead of a mission's own definition `df-foo`, or None.
+    Only a local `$a |-` `df-...` with a local `$p` restatement is guarded; set.mm never is."""
+    s = db.stmts.get(label)
+    if not s or not s.local or s.kind != "$a" or s.type != "|-" or not label.startswith("df-"):
+        return None
+    r = db.stmts.get(label.replace("-", "", 1))
+    return r.label if r and r.local and r.kind == "$p" else None
+
+
+def mark(db, s):
     """Where a mission statement stands; nothing for set.mm. A mission $a has no proof to speak of."""
     if not s.local:
         return ""
-    return "   [mission]" if s.kind == "$a" else f"   [mission, {'open' if s.open else 'proved'}]"
+    if s.kind == "$a":
+        r = restatement(db, s.label)
+        return f"   [mission, do not cite: use {r}]" if r else "   [mission]"
+    return f"   [mission, {'open' if s.open else 'proved'}]"
+
+
+def cited_labels(proof):
+    """The labels a proof body cites: those between ( and ) of a compressed proof, or every token."""
+    toks = proof.split()
+    if toks[:1] == ["("]:
+        return toks[1:toks.index(")")] if ")" in toks else toks[1:]
+    return toks
 
 
 def has_frame(db, label):
@@ -103,7 +124,7 @@ def frame_text(db, label):
     if not has_frame(db, label):
         die(f"{label}: no $a or $p with that label in set.mm or the mission")
     lines = [f"  hyp {n}  {h} $e {db.stmts[h].text()}" for n, h in enumerate(s.hyps, 1)]
-    lines.append(f"  {label} {s.kind} {s.text()}" + mark(s))
+    lines.append(f"  {label} {s.kind} {s.text()}" + mark(db, s))
     if s.floats:
         lines.append("  $f " + " , ".join(f"~{h} {db.stmts[h].text()}" for h in s.floats))
     if s.dv:
@@ -227,7 +248,7 @@ def search(args, limit=40):
     def show(statements):
         for s in statements:
             hyps = f"   [{len(s.hyps)} hyp]" if s.hyps else ""
-            print(f"{s.label} {s.kind} {s.text()}{hyps}{mark(s)}")
+            print(f"{s.label} {s.kind} {s.text()}{hyps}{mark(db, s)}")
 
     show(db.stmts[label] for label in found[:limit])
     print(f"{n} match{'' if n == 1 else 'es'}" + (f" (first {limit} shown; refine the text)" if n > limit else ""))
@@ -336,8 +357,18 @@ def check(label, proof_file=None, dv=()):
     if not proof or "?" in proof or "$" in proof:
         die("the proof file must hold a complete proof body, without $= $. or ?")
     pairs = []
+    db = mmdb.load_area(area)
+    guarded = []
+    for cited in cited_labels(proof):
+        r = restatement(db, cited)
+        if r and r != label and cited not in guarded:
+            guarded.append(cited)
+    if guarded:
+        for cited in guarded:
+            print(f"REFUSED: {cited} is a mission definition: cite {restatement(db, cited)} instead (same statement)")
+        print("== NOT OK")
+        sys.exit(1)
     if dv:
-        db = mmdb.load_area(area)
         refused = [(a, b, kind) for a, b in dv for kind in [mmdb.dv_kind(db, label, a, b)]
                    if kind in ("self", "statement")]
         if refused:
