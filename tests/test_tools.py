@@ -1328,14 +1328,24 @@ class GuardedDefinitions(CollabLoopback):
             self.assertNotIn("metamath", text)
         self.assertEqual(self.solutions(), ["keep"])
 
-    def test_prover_refuses(self):
+    def prover_proof(self, steps):
+        """prover.py proof on a finished state, without rumm."""
         patch = unittest.mock.patch.object(prover, "rumm", lambda *a, **k: {"ok": False})
         patch.start()
         self.addCleanup(patch.stop)
         prover.write("useg", "history.json", [])
-        prover.write("useg", "state.json", {"theorem": "useg", "dv": [], "steps": self.STEP})
+        prover.write("useg", "state.json", {"theorem": "useg", "dv": [], "steps": steps})
         with contextlib.redirect_stderr(io.StringIO()):
-            text, code = self.out(prover.main, ["proof", "useg"])
+            return self.out(prover.main, ["proof", "useg"])
+
+    def test_prover_accepts_the_restatement(self):
+        text, code = self.prover_proof([{**self.STEP[0], "ref": "dfg"}])
+        self.assertEqual((code, "== OK" in text), (0, True), text)
+        self.assertNotIn("REFUSED", text)
+        self.assertEqual(self.solutions(), ["useg.mmp", "useg.proof", "useg.tactics"])
+
+    def test_prover_refuses(self):
+        text, code = self.prover_proof(self.STEP)
         self.assertEqual(code, 1, text)
         self.assertIn(self.REFUSAL, text.splitlines())
         self.assertNotIn("metamath", text)
