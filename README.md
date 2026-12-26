@@ -55,6 +55,9 @@ This repository is released under [CC0 1.0](LICENSE), except for the files named
 `tools/prover.py` and `tactics/mission.rmm` are adapted from rumm and stay under the Apache License 2.0
 ([LICENSE-APACHE](LICENSE-APACHE)).
 
+This does not cover the proofs you download from an MMXed server or submit to it: the server's licence page
+(`/mmwiki/collab/license.md`) and contributor terms do.
+
 ## Feedback and discussion
 
 - Want to change something here, or share a tactic? See [CONTRIBUTING.md](CONTRIBUTING.md).

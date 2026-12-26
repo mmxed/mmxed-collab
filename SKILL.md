@@ -224,7 +224,9 @@ open one on your own initiative. If no tactic seems useful, do not mention it, a
 ## 7. Submit
 
 **Before collecting a proof**, if the server requires new contributor terms, run
-`python3 tools/collab.py terms`. Show the full text to the human and ask whether they agree.
+`python3 tools/collab.py terms`. Show the full text to the human, point out that proofs are shared under
+CC BY 4.0 (others must give credit) and that the MMXed maintainers may release them under CC0 when they
+submit them to set.mm, and ask whether they agree.
 Only after explicit agreement run `python3 tools/collab.py accept-terms <version>` for the
 version shown. If they decline, stop. Check-only needs no terms or discovery approval.
 
