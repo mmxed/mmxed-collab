@@ -1260,6 +1260,94 @@ class DummyDv(Base):
         self.assertFalse(hasattr(mm, "pa"))
 
 
+class GuardedDefinitions(CollabLoopback):
+    """A mission's own df-foo with a restatement dffoo: marked `do not cite` and refused by check."""
+    GBASE = BASE + "df-s $a |- B = B $.\n"
+    GMISSION = MISSION + ("df-g $a |- A = B $.\ndfg $p |- A = B $= ? $.\nuseg $p |- A = B $= ? $.\n"
+                          "uses $p |- B = B $= ? $.\nusex $p |- A = B $= ? $.\n")
+    MARK = "[mission, do not cite: use dfg]"
+    REFUSAL = "REFUSED: df-g is a mission definition: cite dfg instead (same statement)"
+    STEP = [{"label": "qed", "expr": "|- A = B", "ref": "df-g", "hyps": []}]
+
+    def setUp(self):
+        super().setUp()
+        self.write_files(self.GBASE, self.GMISSION)
+        for label in ("useg", "dfg", "uses", "usex"):
+            os.makedirs(mmdb.work_dir(label), exist_ok=True)
+            with open(os.path.join(mmdb.work_dir(label), "statement.json"), "w") as f:
+                json.dump({"area": "demo", "statementHash": "h"}, f)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.db = mmdb.load_area("demo")
+
+    def proof_file(self, text):
+        path = os.path.join(self.dir, "p.proof")
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def solutions(self):
+        return sorted(os.listdir(mmdb.SOLUTIONS)) if os.path.isdir(mmdb.SOLUTIONS) else []
+
+    def line(self, text, label):
+        return next(l for l in text.splitlines() if re.match(r"\s*" + re.escape(label) + r" \$", l))
+
+    def test_marks(self):
+        self.assertIn(self.MARK, self.line(mm.frame_text(self.db, "df-g"), "df-g"))
+        for args in (["--labels", "df-g"], ["A = B"]):
+            self.assertIn(self.MARK, self.line(self.out(mm.search, args)[0], "df-g"))
+        self.assertNotIn("do not cite", mm.frame_text(self.db, "df-s"))
+        self.assertNotIn("[mission", mm.frame_text(self.db, "df-s"))
+        self.assertIn("[mission, open]", mm.frame_text(self.db, "dfg"))
+        # df-x has no dx: nothing to cite instead, so the plain mark
+        for text in (mm.frame_text(self.db, "df-x"), self.out(mm.search, ["--labels", "df-x"])[0]):
+            self.assertIn("[mission]", self.line(text, "df-x"))
+            self.assertNotIn("do not cite", text)
+
+    def test_get_marks(self):
+        os.remove(collab.TOKEN)
+        st = {"area": "demo", "statementHash": "h",
+              "base": {"sha256": hashlib.sha256(self.GBASE.encode()).hexdigest()},
+              "statement": {"title": "T", "status": "open", "deps": ["df-g", "df-s"]}}
+        self.replies["GET /api/v1/missions/demo/files/collector"] = (200, self.GMISSION.encode())
+        self.replies["GET /api/v1/missions/demo/statements/useg"] = (200, st)
+        text, err, code = self.run_collab("get", "demo", "useg")
+        self.assertEqual(code, 0, err)
+        self.assertIn(self.MARK, self.line(text, "df-g"))
+        self.assertNotIn("do not cite", self.line(text, "df-s"))
+
+    def test_check_refuses(self):
+        os.makedirs(mmdb.SOLUTIONS)
+        with open(os.path.join(mmdb.SOLUTIONS, "keep"), "w") as f:
+            f.write("x")
+        compressed = mmdb.compressed_proof(self.db, "useg", self.STEP)
+        self.assertTrue(compressed.startswith("( ") and "df-g" in compressed, compressed)
+        for proof in ("cA cB df-g", compressed, "cA cB df-g cA cB df-g"):
+            text, code = self.out(mm.check, "useg", self.proof_file(proof))
+            self.assertEqual(code, 1, text)
+            self.assertEqual(text.splitlines(), [self.REFUSAL, "== NOT OK"])
+            self.assertNotIn("metamath", text)
+        self.assertEqual(self.solutions(), ["keep"])
+
+    def test_prover_refuses(self):
+        patch = unittest.mock.patch.object(prover, "rumm", lambda *a, **k: {"ok": False})
+        patch.start()
+        self.addCleanup(patch.stop)
+        prover.write("useg", "history.json", [])
+        prover.write("useg", "state.json", {"theorem": "useg", "dv": [], "steps": self.STEP})
+        with contextlib.redirect_stderr(io.StringIO()):
+            text, code = self.out(prover.main, ["proof", "useg"])
+        self.assertEqual(code, 1, text)
+        self.assertIn(self.REFUSAL, text.splitlines())
+        self.assertNotIn("metamath", text)
+        self.assertEqual(self.solutions(), [])
+
+    def test_check_accepts(self):
+        for label, proof in (("useg", "cA cB dfg"), ("dfg", "cA cB df-g"), ("uses", "cB df-s"), ("usex", "cA cB df-x")):
+            text, code = self.out(mm.check, label, self.proof_file(proof))
+            self.assertEqual((code, "== OK" in text), (0, True), f"{label}: {text}")
+            self.assertNotIn("REFUSED", text)
+
+
 class SubmitDv(CollabLoopback):
     """submit with Solutions/<label>.dv."""
     ready_to_submit = Claims.ready_to_submit
