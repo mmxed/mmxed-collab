@@ -404,7 +404,8 @@ python3 tools/collab.py get <area> <label> # for each listed lemma
 - Sign in and set the credit name as section 4 says, with your user there.
 - If `me` shows terms with `accepted: false`, go through the terms with your user now (section 7).
 - For each claim that `claims` lists, ask now whether to continue it or `release` it. Take a lemma
-  your user already holds into the list only if they say that no other agent of theirs is on it.
+  your user already holds into the list only if they say that no other agent of theirs is on it;
+  mark it in your notes as `cleared to continue`.
 - Leave out every lemma that is not open for your user, and say why. The run covers one mission.
 - Your user also grants what the run needs ([references/setup.md](references/setup.md),
   "Unattended runs").
@@ -416,7 +417,8 @@ submitting proofs of the listed lemmas and nothing else: no other lemma, no term
 details and no discussion posts.
 
 **Keep notes.** Write the approved list, the mission, the limit and the state of each lemma
-(`open`, `claimed`, `accepted`, `skipped`, `given up`, with the reason) in a plain file, for example
+(`open`, `claimed`, `accepted`, `skipped`, `given up`, with the reason), and which of your user's
+existing claims they cleared you to continue, in a plain file, for example
 `work/run.md`, and update it after each step. If you lose your context, read it and go on from there.
 
 **Loop.** One lemma at a time; lemmas that build on nothing unproved first. Never claim the whole
@@ -434,7 +436,9 @@ when section 7 says to stop and tell your user about this lemma: save your notes
 
 **Skip a lemma, instead of asking your user,** when someone else holds it (`claimed`, or a refused
 claim), someone proved it first (`already_proved`), or `claim` says that your user already held it
-and you did not make it: another of their agents may be on it. Do not submit it; note why.
+and you neither made that claim in this run nor have it noted as `cleared to continue`: another of
+their agents may be on it. Do not submit it; note why. A claim cleared to continue counts as made in
+this run: `claim` printing `refreshed` for it is expected, so go on with the lemma.
 
 **Stop the run**, release your claim and write the report, when the list is done or a problem
 affects every lemma: the token is rejected, the account is `blocked`, the level is too low
