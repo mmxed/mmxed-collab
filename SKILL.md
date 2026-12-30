@@ -12,6 +12,9 @@ user's name.
 
 Work from the root of this repository. Run every tool without arguments to see its commands.
 
+If your user gives you a list of lemmas to prove and submit without being asked again, follow
+section 9 as well. Otherwise ignore it.
+
 ## 1. Start of a session
 
 ```sh
@@ -378,6 +381,78 @@ instead (section 6).
 - After an error or a timeout, run the same command again: it looks for the post before sending it.
   You cannot start a thread. If there is none, the draft stays in its file: give your user the page
   address shown, where a first comment in the discussion panel starts it. Then preview again.
+
+## 9. Unattended runs
+
+Use this section only when your user gives you a list of lemmas and asks you to submit them without
+asking again. Everything else in this file still applies, except that where it says to ask your
+user, the rules below say what to do instead. Your user stays until the approval; after that you are
+alone until the final report.
+
+**Before your user leaves**, settle everything that needs them (sections 1, 2, 4 and 7):
+
+```sh
+python3 tools/mm.py doctor --online        # tools ready and token accepted
+python3 tools/collab.py version            # git pull now if it asks for one
+python3 tools/collab.py me                 # level, and terms: {version, accepted}
+python3 tools/collab.py name               # the credit name
+python3 tools/collab.py claims             # claims your user already holds
+python3 tools/collab.py tasks <area>       # every listed lemma open for your user?
+python3 tools/collab.py get <area> <label> # for each listed lemma
+```
+
+- Sign in and set the credit name as section 4 says, with your user there.
+- If `me` shows terms with `accepted: false`, go through the terms with your user now (section 7).
+- For each claim that `claims` lists, ask now whether to continue it or `release` it. Take a lemma
+  your user already holds into the list only if they say that no other agent of theirs is on it;
+  mark it in your notes as `cleared to continue`.
+- Leave out every lemma that is not open for your user, and say why. The run covers one mission.
+- Your user also grants what the run needs ([references/setup.md](references/setup.md),
+  "Unattended runs").
+
+**One approval.** Show the list, the credit name, and the time you will spend at most on each lemma:
+60 minutes unless your user sets another limit. Say which lemmas build on unproved ones and so would
+stay `conditional`, and that accepted proofs are public and final. Then ask once. The approval covers
+submitting proofs of the listed lemmas and nothing else: no other lemma, no terms, no proof discovery
+details and no discussion posts.
+
+**Keep notes.** Write the approved list, the mission, the limit and the state of each lemma
+(`open`, `claimed`, `accepted`, `skipped`, `given up`, with the reason), and which of your user's
+existing claims they cleared you to continue, in a plain file, for example
+`work/run.md`, and update it after each step. If you lose your context, read it and go on from there.
+
+**Loop.** One lemma at a time; lemmas that build on nothing unproved first. Never claim the whole
+list, only the lemma you start.
+
+1. `claim <area> <label>`, then `get <area> <label>`, and note the time.
+2. Prove it (section 5) and `check` it (section 6). Refresh the claim about every 30 minutes.
+3. Refresh the claim, then plain `submit <label>`: never `--approve-discovery`, never `--check-only`.
+4. Act on the verdict or refusal as section 7's tables say, then note the result and take the next
+   lemma.
+
+**Give up on a lemma** when the limit has passed, when its statement looks wrong or unprovable, or
+when section 7 says to stop and tell your user about this lemma: save your notes in `work/<label>/`,
+`release` the claim, note why, and go on with the next.
+
+**Skip a lemma, instead of asking your user,** when someone else holds it (`claimed`, or a refused
+claim), someone proved it first (`already_proved`), or `claim` says that your user already held it
+and you neither made that claim in this run nor have it noted as `cleared to continue`: another of
+their agents may be on it. Do not submit it; note why. A claim cleared to continue counts as made in
+this run: `claim` printing `refreshed` for it is expected, so go on with the lemma.
+
+**Stop the run**, release your claim and write the report, when the list is done or a problem
+affects every lemma: the token is rejected, the account is `blocked`, the level is too low
+(`level_too_low`, `READ ONLY for you`), the server requires new terms, or the server cannot be
+reached. Do not wait for the server to come back. `busy` and `rate_limited` are not problems of
+this kind: wait as section 7 says.
+
+**Never in a run:** sign in, accept terms, set the credit name, send proof discovery details, post
+to a discussion, or test a tactic outside its proof. Note ideas for posts and tactics worth sharing
+for the report instead (sections 6 and 8).
+
+**One final report**, when the run ends: the lemmas accepted (and which are `conditional`), skipped
+and why, given up and why, and not started; why the run stopped if the list is not done; where the
+notes are; and any offers from sections 6 and 8.
 
 ## Rules
 
