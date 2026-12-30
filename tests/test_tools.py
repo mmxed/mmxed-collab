@@ -115,6 +115,61 @@ class Tools(Base):
         self.assertRegex(text, r"nosuch: not found")
         self.assertIn("eqid $a |- A = A", text)
 
+    def test_frame_tactic(self):
+        extra = (" ${ syl.1 $e |- ( ph -> ps ) $.  syl.2 $e |- ( ps -> ch ) $.  syl $a |- ( ph -> ch ) $. $}\n"
+                 " ${ a2.1 $e |- ph $.  a2.2 $e |- ps $.  a2 $a |- ( ph -> ps ) $. $}\n"
+                 " ${ $d y A $.  b2.1 $e |- A = A $.  b2 $a |- B = B $. $}\n")
+        self.write_files(BASE + extra, MISSION)
+        commands = {"tst": "  { apply ~tst ? ? ? with ~wph $ FILL IN $ ~wch $ FILL IN $ }",
+                    "mp": "  { apply ~mp ? ? with ~wph $ FILL IN $ }",
+                    "ax-dum": "  { apply ~ax-dum ? with ~wch $ FILL IN $ }",
+                    "eqid": "  { apply ~eqid }",
+                    "syl": "  { apply ~syl ? ? with ~wps $ FILL IN $ }",
+                    "a2": "  { apply ~a2 ? ? }",
+                    "longer": "  { apply ~longer }",
+                    "b2": "  { apply ~b2 ? with ~cA $ FILL IN $ }"}
+        text, code = self.out(mm.main, ["frame", "--tactic", *commands])
+        self.assertEqual(code, 0, text)
+        with contextlib.redirect_stderr(io.StringIO()):
+            db = mmdb.load_area("demo")
+        expected = "".join(mm.frame_text(db, label) + "\n" + command + "\n" for label, command in commands.items())
+        self.assertEqual(text, expected)
+        self.assertNotIn("~vy", text)
+        # --tactic may come anywhere; --save writes the frame without the command.
+        text, code = self.out(mm.main, ["frame", "--save", "tst", "--tactic"])
+        self.assertEqual(code, 0)
+        self.assertIn(commands["tst"], text)
+        with open(os.path.join(mmdb.CACHE, "frames", "tst.txt")) as f:
+            self.assertNotIn("{ apply", f.read())
+        # An unknown label is reported and the others still get their command.
+        text, code = self.out(mm.main, ["frame", "--tactic", "nosuch", "eqid"])
+        self.assertEqual(code, 1)
+        self.assertEqual(text, "  nosuch: not found in set.mm or the mission\n"
+                               + mm.frame_text(db, "eqid") + "\n  { apply ~eqid }\n")
+
+    @unittest.skipUnless(mm.tool("rumm", required=False), "rumm is not installed")
+    def test_guide_example_of_with(self):
+        base = RUMM_BASE.replace("$v ph ps ch", "$v ph ps ch th").replace("wch $f wff ch $.", "wch $f wff ch $.  wth $f wff th $.")
+        base += "${ syl.1 $e |- ( ph -> ps ) $.  syl.2 $e |- ( ps -> ch ) $.  syl $a |- ( ph -> ch ) $. $}\n"
+        mission = RUMM_MISSION + ("${ ex.1 $e |- ( ph -> ch ) $.  ex.2 $e |- ( ph -> ps ) $.  ex.3 $e |- ( ps -> th ) $.\n"
+                                  "   ex $p |- ( ph -> th ) $= ? $. $}\n")
+        self.write_files(base, mission)
+        os.makedirs(mmdb.work_dir("ex"))
+        with open(os.path.join(mmdb.work_dir("ex"), "statement.json"), "w") as f:
+            json.dump({"area": "demo"}, f)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.out(prover.main, ["init", "ex"])
+            wrong, code = self.out(prover.main, ["apply", "ex", "qed", "{ apply ~syl ! ? }", "--open"])
+            print("\n--- { apply ~syl ! ? }\n" + wrong, file=sys.__stderr__)
+            self.assertEqual(code, 0, wrong)
+            self.assertIn("|- ( ch -> th )", wrong)
+            self.out(prover.main, ["undo", "ex"])
+            right, code = self.out(prover.main, ["apply", "ex", "qed", "{ apply ~syl ! ? with ~wps $ ps $ }", "--open"])
+            print("--- { apply ~syl ! ? with ~wps $ ps $ }\n" + right, file=sys.__stderr__)
+            self.assertEqual(code, 0, right)
+            self.assertIn("|- ( ps -> th )", right)
+            self.assertNotIn("|- ( ch -> th )", right)
+
     @staticmethod
     def shape_groups(text):
         """The output of search --shape: the lines of the matches, the count line, {title line: labels}."""
