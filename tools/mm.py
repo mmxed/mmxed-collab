@@ -2,7 +2,8 @@
 """Look up statements and proofs, and check a proof.
 
     mm.py doctor [--online]              check local tools and optionally verify the saved token
-    mm.py frame [--save] <label>...      statement, ordered hypotheses, rumm $f labels and $d
+    mm.py frame [--save] [--tactic] <label>...
+                                         statement, ordered hypotheses, rumm $f labels and $d
     mm.py search [--labels] '<text>'     statements containing the text (or labels, with *)
     mm.py search --shape '<expression>'  statements that conclude this (without |-; each ... for any
                                          tokens): first the same up to the names of variables, then
@@ -15,7 +16,8 @@
 frame, search and proof cover set.mm and the mission's own statements, which are marked
 [mission, proved] or [mission, open] as of the last `collab.py get`. frame marks an unknown label
 `not found`, goes on with the others and exits 1. `--save` also writes the frame to
-cache/frames/. check reads Solutions/<label>.proof unless another file is given; run it before
+cache/frames/. `--tactic` adds, after each frame, an apply command with a `?` per $e hypothesis and a
+`with ~<label> $ FILL IN $` for each variable that the goal cannot determine. check reads Solutions/<label>.proof unless another file is given; run it before
 every submission. Each --dv adds one $d pair with a variable used only in the proof (prover.py proof
 passes the pairs rumm adopted); on == OK they are saved in Solutions/<label>.dv and submitted with the
 proof. A pair of two statement variables is refused.
@@ -134,9 +136,24 @@ def frame_text(db, label):
     return "\n".join(lines)
 
 
+def tactic_text(db, label):
+    """An apply command for `label`: a `?` per $e hypothesis and a `with` entry to fill in for each
+    variable that occurs in an $e hypothesis but not in the conclusion."""
+    s = db.stmts[label]
+    concl = set(s.expr)
+    in_hyps = {t for h in s.hyps for t in db.stmts[h].expr}
+    open_ = [f for f in s.floats if db.stmts[f].expr[0] in in_hyps - concl]
+    parts = ["{ apply", "~" + label] + ["?"] * len(s.hyps)
+    if open_:
+        parts.append("with")
+        parts += [f"~{f} $ FILL IN $" for f in open_]
+    return "  " + " ".join(parts + ["}"])
+
+
 def frame(args):
     save = "--save" in args
-    labels = [a for a in args if a != "--save"]
+    tactic = "--tactic" in args
+    labels = [a for a in args if a not in ("--save", "--tactic")]
     if not labels:
         die("frame needs a label")
     db = mmdb.load_area(mmdb.current_area())
@@ -148,6 +165,8 @@ def frame(args):
             continue
         text = frame_text(db, label)
         print(text)
+        if tactic:
+            print(tactic_text(db, label))
         if save:
             folder = os.path.join(mmdb.CACHE, "frames")
             os.makedirs(folder, exist_ok=True)
