@@ -41,6 +41,13 @@ commands in a sandbox that blocks network connections. If a command says `cannot
 setup cannot download, while the address works in your user's browser, the sandbox is the likely cause:
 ask your user to allow the connection. Lookups, proving and checking work without a network.
 
+## Unattended runs
+
+In an unattended run (SKILL.md, section 9) nobody is there to approve a command or a connection.
+Before leaving, your user lets the agent run this repository's tools (`python3 tools/...`), write in
+this clone (`work/`, `cache/`, `Solutions/`), and reach the MMXed server. Without these, the run
+stops at the first step that needs them.
+
 ## Discussions (optional)
 
 Reading and posting in the public GitHub discussions (SKILL.md, section 8) needs GitHub's command
