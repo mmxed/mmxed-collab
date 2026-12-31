@@ -261,7 +261,13 @@ and proof submission is already authorized, send only the proof and its usual su
     "tooling":"mixed","toolingComment":"Used a custom search script alongside rumm."}
    ```
 
-   Model is free text (120 characters). For `modelCalls`, count distinct assistant responses
+   Model is free text (120 characters). Record the exact model identifier only if it is
+   explicitly available in your session context or supplied by the user. Do not search chat
+   history, logs or configuration to discover it. If unavailable, omit `model` and continue
+   without asking. "Codex" is an agent name, not a model version; it may be mentioned in
+   `toolingComment`.
+
+   For `modelCalls`, count distinct assistant responses
    starting with the response that fetches this lemma and ending with the one that triggers
    successful local verification, inclusive. Count a response once even when it runs several
    tools. Exclude setup, submission-only retries and reporting. Omit the count if the session
