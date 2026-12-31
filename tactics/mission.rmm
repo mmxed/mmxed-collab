@@ -49,7 +49,7 @@ tactics deduction ()
 tactics normalize ( @T )
 { match goal
 	$ ( ( ph /\ ps /\ ch ) -> th ) $
-	{ apply ~sylbir { apply ~df-3an } { use normalize @T } with ~wps $ ( ( ph /\ ps ) /\ ch ) $ }
+	{ apply ~sylbi { apply ~df-3an } { use normalize @T } with ~wps $ ( ( ph /\ ps ) /\ ch ) $ }
 	$ ( ( ph /\ ( ps /\ ch ) ) -> th ) $
 	{ apply ~anasss { use normalize @T } }
 	$ ( ( ( ph /\ ( ps /\ ch ) ) /\ th ) -> et ) $
@@ -337,7 +337,7 @@ tactics construction ( +S ≈THM @T @U )
 { match goal $ ( &W1 -> &W2 ) $ 
 	{ match statement ≈THM 
 		$ ( &W3 -> E. &S1 e. &C1 &W4 ) $
-		{	apply ~r19.29a
+		{	apply ~rexlimddv2
 			@U
 			{ use deduction_apply ≈THM @T }
 			with ~vx +S ~cA $ &C1 $ ~wps s/ $ &S1 $ / +S / $ &W4 $
@@ -349,7 +349,7 @@ tactics construction ( +S ≈THM @T @U )
 tactics construction_hyp ( @U )
 { match goal $ ( &W1 -> &W2 ) $ 
 	{ findhyp $ ( &W3 -> E. &S1 e. &C1 &W4 ) $
-		{ apply ~r19.29a @U ! with ~vx $ &S1 $ ~cA $ &C1 $ ~wps $ &W4 $ }
+		{ apply ~rexlimddv2 @U ! with ~vx $ &S1 $ ~cA $ &C1 $ ~wps $ &W4 $ }
 	}
 }
 
