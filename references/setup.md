@@ -25,9 +25,9 @@ are ready and the server accepts the token. It leaves the token in place in all 
 |---|---|---|---|
 | `metamath` | checking | [metamath-exe](https://github.com/metamath/metamath-exe) | git, a C compiler |
 | `metamath-knife` | checking | [metamath-knife](https://github.com/metamath/metamath-knife) v0.3.9 (not on crates.io) | git, Rust |
-| `rumm` | `tools/prover.py` | [tirix/rumm](https://github.com/tirix/rumm) at a pinned commit | git, Rust |
+| `rumm` | `tools/prover.py` | [jorge-agra/rumm](https://github.com/jorge-agra/rumm) branch `mmxed/develop` | git, Rust |
 
-- `rumm` is always built at the pinned commit, because `master` does not have the `rumm serve` command.
+- Setup fetches `mmxed/develop` for `rumm` and rebuilds when its commit differs from the installed revision.
 - To use other binaries, set `METAMATH`, `METAMATH_KNIFE` or `RUMM` to their paths.
 - Building rumm takes a few minutes the first time.
 - `python3` 3.9 or later runs the tools; they need no packages. macOS and Linux only.
@@ -72,4 +72,4 @@ cd <rumm>             && cargo build --release --locked
 ```
 
 Copy the results (`metamath`, `target/release/metamath-knife`, `target/release/rumm`) to
-`.tools/bin/`. The commits are at the top of `scripts/setup.sh`.
+`.tools/bin/`. The source revisions and rumm branch are at the top of `scripts/setup.sh`.

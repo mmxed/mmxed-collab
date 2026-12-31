@@ -1,7 +1,7 @@
 #!/bin/sh
 # Find or build the tools this repository uses, inside .tools/ (nothing is installed elsewhere).
 # Usage: sh scripts/setup.sh [metamath] [metamath-knife] [rumm]     (default: all three)
-# A tool already on PATH is used as it is; rumm is always built at the pinned commit.
+# A tool already on PATH is used as it is; rumm tracks the configured branch.
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
@@ -11,7 +11,7 @@ METAMATH_REV=580b4bd5ae6f2a0d746398b0033cddccba1b418b
 KNIFE_REPO=https://github.com/metamath/metamath-knife
 KNIFE_REV=5268bcfccbbea251e9b24568938c184ee17fb604   # v0.3.9
 RUMM_REPO=https://github.com/jorge-agra/rumm
-RUMM_REV=968273463240d5f5e9718f75655c3b99156c8b05    # branch workvars-squashed; master has no `rumm serve`
+RUMM_BRANCH=mmxed/develop
 mkdir -p "$BIN" "$SRC"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 is needed: $2" >&2; exit 1; }; }
@@ -41,10 +41,11 @@ for t in "$@"; do
         (cd "$SRC/metamath-knife" && cargo build --quiet --release -p metamath-knife)
         cp "$SRC/metamath-knife/target/release/metamath-knife" "$BIN/" ;;
     rumm)
+        fetch rumm "$RUMM_REPO" "refs/heads/$RUMM_BRANCH"
+        RUMM_REV=$(git -C "$SRC/rumm" rev-parse HEAD)
         if [ -x "$BIN/rumm" ] && [ "$(cat "$BIN/rumm.rev" 2>/dev/null)" = "$RUMM_REV" ]; then continue; fi
         need cargo "install Rust from https://rustup.rs"
         echo "building rumm"
-        fetch rumm "$RUMM_REPO" "$RUMM_REV"
         (cd "$SRC/rumm" && cargo build --quiet --release --locked)
         cp "$SRC/rumm/target/release/rumm" "$BIN/"
         echo "$RUMM_REV" > "$BIN/rumm.rev" ;;
