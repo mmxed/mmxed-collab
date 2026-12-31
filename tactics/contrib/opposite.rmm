@@ -1,0 +1,36 @@
+// opposite: the "opposite sides of a line" relation, with renamed bound variables
+//
+// Contributed by jorge-agra, 30-Dec-2026. Written with Claude Opus 5.6 (Claude Code).
+// Licence: CC0 1.0, as for other contributions (see CONTRIBUTING.md).
+//
+// WHAT IT PROVES
+//   Goals of the form
+//     O = { <. a , b >. | ( ( a e. ( P \ D ) /\ b e. ( P \ D ) ) /\ E. t e. D t e. ( a I b ) ) }
+//   where O is still undetermined, or is the same relation written with +X, +Y, +Z for a, b, t.
+//   This is a hypothesis of set.mm's half-plane theorems, such as ~hphl, ~hpgid, ~hpgcom, ~hpgtr
+//   and ~hpgne1. They need O disjoint from a, b and t, so ~eqid fails there with a
+//   distinct-variable error.
+//
+// HOW TO USE IT
+//   +X, +Y, +Z are three different setvars that do not occur in P, D or I. Also name the cited
+//   theorem's own a, b and t using `with`. For ~hpgcom, with every other hypothesis at hand:
+//     { apply ~hpgcom ! ! ! ! ! ! { use opposite $ c $ $ d $ $ e $ } ! !
+//       with ~va $ a $ ~vb $ b $ ~vt $ t $ }
+//   To load it: export RUMM_LIBRARY=tactics/contrib/opposite.rmm
+//   RUMM_LIBRARY names one file: to use other tactics too, copy this one into your own file.
+//
+// TESTED on set.mm, checked by metamath and metamath-knife: the bare goal, and inside the five
+// theorems above, for a line D and (bare goal and ~hphl) for ( X L Y ).
+tactics opposite ( +X +Y +Z )
+{ apply ~eqcomi
+	{ apply ~cbvopabv
+		{ apply ~anbi12d
+			{ apply ~bi2anan9 { apply ~eleq1w } { apply ~eleq1w } }
+			{ apply ~bitrdi
+				{ apply ~rexbidv { apply ~eleq2d { apply ~oveq12 } } }
+				{ apply ~cbvrexvw { apply ~eleq1w } with ~vy +Z }
+			}
+		}
+		with ~vz +X ~vw +Y
+	}
+}
