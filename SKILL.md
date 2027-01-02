@@ -101,7 +101,8 @@ python3 tools/mm.py search --labels 'rspc*v'        # statements by label
 python3 tools/mm.py proof rspcev                    # a finished proof, step by step
 ```
 
-All three cover `set.mm` and the mission's own statements. A mission lemma is marked
+All three cover the mission's database and its own statements. The database is the mission's
+own, `set.mm` or `iset.mm`, which `get` downloads from GitHub only (never from the MMXed server). A mission lemma is marked
 `[mission, proved]` or `[mission, open]`; definitions and axioms are just `[mission]`. Here `open`
 means only "not proved yet", whoever has claimed the lemma.
 

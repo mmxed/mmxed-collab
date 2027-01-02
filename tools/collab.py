@@ -74,7 +74,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(NoRedirect)
-GITHUB_SETMM = "https://raw.githubusercontent.com/metamath/set.mm/{commit}/set.mm"
+GITHUB_BASE = "https://raw.githubusercontent.com/metamath/set.mm/{commit}/{library}"
 GITHUB_TIMEOUT = 30
 
 
@@ -238,8 +238,12 @@ def get(area, label):
     mmdb.check_label(area), mmdb.check_label(label)
     base = f"/api/v1/missions/{quote(area)}"
     st = call("GET", f"{base}/statements/{quote(label)}")
+    library = st["base"].get("library") or "set.mm"     # a base without library is set.mm's
+    if library not in mmdb.LIBRARIES:
+        die(f"the mission's database {library!r} is not one this client can download "
+            f"(only {' and '.join(mmdb.LIBRARIES)}); tell the server's maintainer")
     os.makedirs(mmdb.DOWNLOADS, exist_ok=True)
-    setmm, want = os.path.join(mmdb.DOWNLOADS, "set.mm"), st["base"]["sha256"]
+    path, want = os.path.join(mmdb.DOWNLOADS, library), st["base"]["sha256"]
 
     def sha(path):
         h = hashlib.sha256()
@@ -248,35 +252,35 @@ def get(area, label):
                 h.update(part)
         return h.hexdigest()
 
-    if not os.path.isfile(setmm) or sha(setmm) != want:
-        data = None
+    if not os.path.isfile(path) or sha(path) != want:
         commit = st["base"].get("commit")
-        if st["base"].get("dirty") is True:
-            reason = "the statement's base is dirty"
-        elif not isinstance(commit, str) or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
-            reason = "the statement's base has no valid commit"
-        else:
-            print("downloading set.mm from GitHub ...")
-            req = urllib.request.Request(GITHUB_SETMM.format(commit=commit), method="GET")
-            try:
-                with OPENER.open(req, timeout=GITHUB_TIMEOUT) as r:
-                    data = r.read()
-                if hashlib.sha256(data).hexdigest() != want:
-                    data, reason = None, "the GitHub file has another sha256"
-            except urllib.error.HTTPError as e:
-                reason = f"GitHub answered HTTP {e.code}"
-                e.close()
-            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
-                reason = f"GitHub download failed: {getattr(e, 'reason', e)}"
-        if data is None:
-            print(f"GitHub not used: {reason}; falling back to the server")
-            print("downloading set.mm from the server ...")
-            data = call("GET", f"{base}/files/set.mm", raw=True)
+        if st["base"].get("dirty") is True or not isinstance(commit, str) \
+                or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+            reason = "its base is dirty" if st["base"].get("dirty") is True else "its base has no valid commit"
+            die(f"the mission's database {library} is not on GitHub ({reason}); tell the server's maintainer")
+        print(f"downloading {library} from GitHub ...")
+        # Nothing of the user's goes to GitHub: no token, mission, lemma or server address.
+        req = urllib.request.Request(GITHUB_BASE.format(commit=commit, library=library), method="GET")
+        network = (f"cannot download {library} from raw.githubusercontent.com: {{}}\n"
+                   "the agent must be able to reach raw.githubusercontent.com; see references/setup.md, \"Network\"")
+        try:
+            with OPENER.open(req, timeout=GITHUB_TIMEOUT) as r:
+                data = r.read()
+        except urllib.error.HTTPError as e:
+            e.close()
+            die(network.format(f"HTTP {e.code}"))
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            die(network.format(getattr(e, "reason", e)))
         if hashlib.sha256(data).hexdigest() != want:
-            die("the downloaded set.mm does not match the statement's base; try again")
-        with open(setmm + ".part", "wb") as f:
-            f.write(data)
-        os.replace(setmm + ".part", setmm)
+            die(f"the {library} on GitHub at {commit} has another sha256 than the statement's base; "
+                "tell the server's maintainer")
+        try:
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+        finally:
+            if os.path.exists(path + ".part"):
+                os.remove(path + ".part")
     with open(os.path.join(mmdb.DOWNLOADS, area + ".mm"), "wb") as f:
         f.write(call("GET", f"{base}/files/collector", raw=True))
     folder = mmdb.work_dir(label)
@@ -292,7 +296,7 @@ def get(area, label):
     db = mmdb.load_area(area)
     for name in dict.fromkeys([label, *deps]):
         print(mm.frame_text(db, name) if mm.has_frame(db, name)
-              else f"  {name}: not found in set.mm or the mission")
+              else f"  {name}: not found in {mm.library(db)} or the mission")
     if "claim" in st:
         print("claim:", claimed_by(st["claim"]) if st["claim"] else "nobody has claimed this lemma")
     note = level_note(st, my_level() if "requiredLevel" in st else None)
