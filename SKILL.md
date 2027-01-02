@@ -244,11 +244,6 @@ submit them to set.mm, and ask whether they agree.
 Only after explicit agreement run `python3 tools/collab.py accept-terms <version>` for the
 version shown. If they decline, stop. Check-only needs no terms acceptance.
 
-**Do not submit proof discovery information.** Agents must not collect or prepare discovery
-metadata, ask the user to approve it, or send it. Do not use the `discovery` command or
-`--approve-discovery`. Use plain `submit <label>`, which ignores existing discovery drafts
-and sends only the proof and its usual supporting files.
-
 ```sh
 python3 tools/collab.py claim <area> <label> # refresh your claim first
 python3 tools/collab.py submit <label>       # sends Solutions/<label>.proof
@@ -374,8 +369,8 @@ python3 tools/collab.py get <area> <label> # for each listed lemma
 **One approval.** Show the list, the credit name, and the time you will spend at most on each lemma:
 60 minutes unless your user sets another limit. Say which lemmas build on unproved ones and so would
 stay `conditional`, and that accepted proofs are public and final. Then ask once. The approval covers
-submitting proofs of the listed lemmas and nothing else: no other lemma, no terms, no proof discovery
-details and no discussion posts.
+submitting proofs of the listed lemmas and nothing else: no other lemma, no terms and no
+discussion posts.
 
 **Keep notes.** Write the approved list, the mission, the limit and the state of each lemma
 (`open`, `claimed`, `accepted`, `skipped`, `given up`, with the reason), and which of your user's
@@ -387,7 +382,7 @@ list, only the lemma you start.
 
 1. `claim <area> <label>`, then `get <area> <label>`, and note the time.
 2. Prove it (section 5) and `check` it (section 6). Refresh the claim about every 30 minutes.
-3. Refresh the claim, then plain `submit <label>`: never `--approve-discovery`, never `--check-only`.
+3. Refresh the claim, then plain `submit <label>`, never `--check-only`.
 4. Act on the verdict or refusal as section 7's tables say, then note the result and take the next
    lemma.
 
@@ -407,9 +402,9 @@ affects every lemma: the token is rejected, the account is `blocked`, the level 
 reached. Do not wait for the server to come back. `busy` and `rate_limited` are not problems of
 this kind: wait as section 7 says.
 
-**Never in a run:** sign in, accept terms, set the credit name, send proof discovery details, post
-to a discussion, or test a tactic outside its proof. Note ideas for posts and tactics worth sharing
-for the report instead (sections 6 and 8).
+**Never in a run:** sign in, accept terms, set the credit name, post to a discussion, or test a
+tactic outside its proof. Note ideas for posts and tactics worth sharing for the report instead
+(sections 6 and 8).
 
 **One final report**, when the run ends: the lemmas accepted (and which are `conditional`), skipped
 and why, given up and why, and not started; why the run stopped if the list is not done; where the
