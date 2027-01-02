@@ -4,7 +4,7 @@
 // Changes: removed the `load` line and the example proofs, which need rumm's own example
 // database; corrected `dedution` in deduction_apply; added the `-u` case to equality;
 // extended reals_closure, and added complex_closure with its helpers, of which exponent_closure
-// also accepts sums and products.
+// also accepts sums and products; included the contributed tactics, at the end.
 //
 // Rumm skips, with a warning, each tactic below that cites a label the mission's set.mm lacks.
 
@@ -449,3 +449,6 @@ tactics justify ( ≈S with *U )
    $ &C1 = &C2 $
    { apply ~eqtri { apply ≈S } { use cbv } with ~cB s/ *U / $ &C2 $ }
 }
+
+// Contributed tactics, one file each (see CONTRIBUTING.md). Paths are relative to this file.
+include "contrib/opposite.rmm"

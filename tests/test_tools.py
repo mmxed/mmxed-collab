@@ -377,9 +377,15 @@ class Tools(Base):
             "zzcc": ("complex_closure", "( ( ( A e. CC /\\ B e. RR ) /\\ B =/= 0 ) ->"
                                         " ( ( ( A ^ 3 ) - ( _i x. 2 ) ) / B ) e. CC )"),
             "zzexp": ("complex_closure", "( ph -> ( 2 ^ ( 1 + 1 ) ) e. CC )"),
-            "zzexp2": ("complex_closure", "( ( A e. CC /\\ N e. NN0 ) -> ( A ^ ( 2 x. N ) ) e. CC )")}
+            "zzexp2": ("complex_closure", "( ( A e. CC /\\ N e. NN0 ) -> ( A ^ ( 2 x. N ) ) e. CC )"),
+            # from tactics/contrib, which mission.rmm includes
+            "zzopp": ("opposite $ c $ $ d $ $ e $",
+                      "{ <. c , d >. | ( ( c e. ( P \\ D ) /\\ d e. ( P \\ D ) ) /\\ E. e e. D e e. ( c I d ) ) }"
+                      " = { <. a , b >. | ( ( a e. ( P \\ D ) /\\ b e. ( P \\ D ) ) /\\ E. t e. D t e. ( a I b ) ) }")}
+        distinct = {"zzopp": "$d a b c d e t D $. $d a b c d e t I $. $d a b c d e t P $."}
         with open(os.path.join(mmdb.DOWNLOADS, "demo.mm"), "w") as f:
-            f.write("$[ set.mm $]\n" + "".join(f"{k} $p |- {g} $= ? $.\n" for k, (_, g) in goals.items()))
+            f.write("$[ set.mm $]\n" + "".join(f"${{ {distinct.get(k, '')} {k} $p |- {g} $= ? $. $}}\n"
+                                                for k, (_, g) in goals.items()))
         library = os.path.join(mm.ROOT, "tactics", "mission.rmm")
         with unittest.mock.patch.dict(os.environ, RUMM_LIBRARY=library), \
                 contextlib.redirect_stderr(io.StringIO()):

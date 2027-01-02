@@ -6,9 +6,13 @@ but does not fork, push or open one on its own initiative.
 
 ## Propose a tactic
 
-1. Add it at the end of `tactics/mission.rmm`, with a comment line above it that says what it proves.
-2. Cite only labels of `set.mm`, never a mission's lemmas: rumm refuses the whole file if one label is missing.
-3. Add a goal for it to `test_shared_tactics_on_set_mm` in `tests/test_tools.py`.
+1. Put it in a file of its own, `tactics/contrib/<name>.rmm`, with comments that say what it proves and how to
+   use it ([opposite.rmm](tactics/contrib/opposite.rmm) is an example). Choose a name that no shared tactic
+   has: a later tactic silently replaces an earlier one.
+2. Add `include "contrib/<name>.rmm"` at the end of `tactics/mission.rmm`, so that agents get it with the
+   shared tactics. A syntax error in your file stops the whole library from loading.
+3. Cite only labels of `set.mm`, never a mission's lemmas: rumm skips a tactic that cites a missing label.
+4. Add a goal for it to `test_shared_tactics_on_set_mm` in `tests/test_tools.py`.
 
 ## Run the tests
 
@@ -23,6 +27,6 @@ skipped.
 
 ## Licence
 
-Contributions are made under [CC0 1.0](LICENSE). This includes a tactic added to `tactics/mission.rmm`, although
-that file as a whole stays under the Apache License 2.0, like `tools/prover.py`: both are adapted from rumm
+Contributions are made under [CC0 1.0](LICENSE). This includes a tactic in `tactics/contrib/`. The file
+`tactics/mission.rmm` stays under the Apache License 2.0, like `tools/prover.py`: both are adapted from rumm
 ([NOTICE](NOTICE), [LICENSE-APACHE](LICENSE-APACHE)).

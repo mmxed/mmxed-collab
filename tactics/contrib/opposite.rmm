@@ -16,8 +16,7 @@
 //   theorem's own a, b and t using `with`. For ~hpgcom, with every other hypothesis at hand:
 //     { apply ~hpgcom ! ! ! ! ! ! { use opposite $ c $ $ d $ $ e $ } ! !
 //       with ~va $ a $ ~vb $ b $ ~vt $ t $ }
-//   To load it: export RUMM_LIBRARY=tactics/contrib/opposite.rmm
-//   RUMM_LIBRARY names one file: to use other tactics too, copy this one into your own file.
+//   tactics/mission.rmm includes this file: export RUMM_LIBRARY=tactics/mission.rmm
 //
 // TESTED on set.mm, checked by metamath and metamath-knife: the bare goal, and inside the five
 // theorems above, for a line D and (bare goal and ~hphl) for ( X L Y ).

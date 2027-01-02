@@ -195,7 +195,9 @@ Build every proof with rumm. `metamath` and `metamath-knife` only check proofs.
 `export RUMM_LIBRARY=tactics/mission.rmm` loads shared tactics that close routine goals in one step:
 `{ use equality }` for substitutions such as the one `rspcev` needs, `{ use reals_closure }` for
 `e. RR`, `{ use complex_closure }` for `e. CC` ([references/rumm.md](references/rumm.md), "Shared
-tactics").
+tactics"). It also loads the contributed tactics in `tactics/contrib/`; the comments in each file say
+what it proves and how to use it. For example, if `hphl` or an `hpg...` theorem fails with
+`DistinctVariable` on `O`, prove its `O = { ... }` hypothesis with `opposite`, not `eqid`.
 
 Keep all your files for a lemma in `work/<label>/`.
 
