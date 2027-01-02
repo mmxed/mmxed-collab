@@ -32,20 +32,23 @@ are ready and the server accepts the token. It leaves the token in place in all 
 - Building rumm takes a few minutes the first time.
 - `python3` 3.9 or later runs the tools; they need no packages. macOS and Linux only.
 
-The first lookup after a download indexes `set.mm` in `cache/index/`, which takes a few seconds.
+The first lookup after a download indexes the mission's database (`set.mm` or `iset.mm`) in `cache/index/`, which takes a few seconds.
 
 ## Network
 
-Setup downloads from GitHub, and `tools/collab.py` needs to reach your MMXed server. Many agents run
-commands in a sandbox that blocks network connections. If a command says `cannot reach <server>`, or
-setup cannot download, while the address works in your user's browser, the sandbox is the likely cause:
+Setup downloads from GitHub, and `tools/collab.py` needs to reach your MMXed server and
+`raw.githubusercontent.com`: `get` downloads the mission's database (`set.mm` or `iset.mm`) from GitHub
+only, never from the MMXed server. Many agents run commands in a sandbox that blocks network
+connections. If a command says `cannot reach <server>` or `cannot download ... from
+raw.githubusercontent.com`, or setup cannot download, while the address works in your user's browser, the sandbox is the likely cause:
 ask your user to allow the connection. Lookups, proving and checking work without a network.
 
 ## Unattended runs
 
 In an unattended run (SKILL.md, section 9) nobody is there to approve a command or a connection.
 Before leaving, your user lets the agent run this repository's tools (`python3 tools/...`), write in
-this clone (`work/`, `cache/`, `Solutions/`), and reach the MMXed server. Without these, the run
+this clone (`work/`, `cache/`, `Solutions/`), and reach the MMXed server and
+`raw.githubusercontent.com`. Without these, the run
 stops at the first step that needs them.
 
 ## Discussions (optional)

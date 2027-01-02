@@ -13,7 +13,7 @@
     mm.py check <label> [<proof-file>] [--dv <a>,<b>]...
                                          verify a proof with metamath and metamath-knife
 
-frame, search and proof cover set.mm and the mission's own statements, which are marked
+frame, search and proof cover the mission's database (set.mm or iset.mm) and the mission's own statements, which are marked
 [mission, proved] or [mission, open] as of the last `collab.py get`. frame marks an unknown label
 `not found`, goes on with the others and exits 1. `--save` also writes the frame to
 cache/frames/. `--tactic` adds, after each frame, an apply command with a `?` per $e hypothesis and a
@@ -90,7 +90,7 @@ def doctor(online=False):
 
 def restatement(db, label):
     """The `dffoo` to cite instead of a mission's own definition `df-foo`, or None.
-    Only a local `$a |-` `df-...` with a local `$p` restatement is guarded; set.mm never is."""
+    Only a local `$a |-` `df-...` with a local `$p` restatement is guarded; the database never is."""
     s = db.stmts.get(label)
     if not s or not s.local or s.kind != "$a" or s.type != "|-" or not label.startswith("df-"):
         return None
@@ -99,7 +99,7 @@ def restatement(db, label):
 
 
 def mark(db, s):
-    """Where a mission statement stands; nothing for set.mm. A mission $a has no proof to speak of."""
+    """Where a mission statement stands; nothing for the database. A mission $a has no proof to speak of."""
     if not s.local:
         return ""
     if s.kind == "$a":
@@ -121,10 +121,15 @@ def has_frame(db, label):
     return bool(s) and s.kind in ("$a", "$p")
 
 
+def library(db):
+    """The name of the mission's database, for messages."""
+    return getattr(db, "library", "set.mm")
+
+
 def frame_text(db, label):
     s = db.stmts.get(label)
     if not has_frame(db, label):
-        die(f"{label}: no $a or $p with that label in set.mm or the mission")
+        die(f"{label}: no $a or $p with that label in {library(db)} or the mission")
     lines = [f"  hyp {n}  {h} $e {db.stmts[h].text()}" for n, h in enumerate(s.hyps, 1)]
     lines.append(f"  {label} {s.kind} {s.text()}" + mark(db, s))
     if s.floats:
@@ -160,7 +165,7 @@ def frame(args):
     missing = False
     for label in labels:
         if not has_frame(db, label):
-            print(f"  {label}: not found in set.mm or the mission")
+            print(f"  {label}: not found in {library(db)} or the mission")
             missing = True
             continue
         text = frame_text(db, label)
@@ -303,11 +308,12 @@ def run(cmd, cwd, seconds, max_bytes=2_000_000):
 
 
 def show_proof(label, limit=30000):
-    """Print the proof of a $p of set.mm or the mission. A long one is saved whole in cache/proofs/."""
+    """Print the proof of a $p of the mission's database or the mission. A long one is saved whole in cache/proofs/."""
     area = mmdb.current_area()
-    s = mmdb.load_area(area).stmts.get(mmdb.check_label(label))
+    db = mmdb.load_area(area)
+    s = db.stmts.get(mmdb.check_label(label))
     if not s or s.kind != "$p":
-        die(f"{label}: no $p with that label in set.mm or the mission")
+        die(f"{label}: no $p with that label in {library(db)} or the mission")
     if s.open:
         die(f"{label} is still open in the downloaded mission file; run collab.py get to refresh it")
     command = f"show proof {label} /lemmon /renumber"
@@ -328,9 +334,10 @@ def show_proof(label, limit=30000):
 
 
 def private_copy(folder, collector_text, base):
-    """<folder>/check.mm and set.mm (a link), so that no tool can write to downloads/."""
+    """<folder>/check.mm and <library> (a link named as the base file, which the collector's
+    `$[ <library> $]` include resolves to), so that no tool can write to downloads/."""
     os.makedirs(folder, exist_ok=True)
-    link = os.path.join(folder, "set.mm")
+    link = os.path.join(folder, os.path.basename(base))
     if os.path.lexists(link):
         os.remove(link)
     os.symlink(base, link)

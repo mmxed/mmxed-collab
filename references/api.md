@@ -8,7 +8,7 @@
 | `GET /reports/missions`, `/reports/missions/<area>`, `.../lemmas/<label>` | reports; `?format=markdown` for text |
 | `GET /missions`, `/missions/<area>`, `/missions/<area>/tasks` | missions and open lemmas; `tasks` takes an optional token, see [Claims](#claims) |
 | `GET /missions/<area>/statements/<label>` | statement, route, `$d`, dependencies, `statementHash`, `claim`, `base` |
-| `GET /missions/<area>/files/set.mm`, `.../files/collector` | the base database; the mission's statements and finished proofs, starting with `$[ set.mm $]` |
+| `GET /missions/<area>/files/collector` | the mission's statements and finished proofs, starting with `$[ <library> $]` (`set.mm` or `iset.mm`) |
 | `POST /auth/sign-ins`, `POST /auth/sign-ins/<id>/poll` | GitHub device sign-in; the first reply has `privacy`, the path of the server's privacy page, if it has one |
 | `GET /me`, `DELETE /auth/token` | who you are; revoke the token |
 | `POST /me` | set your public credit name, see [Credit name](#credit-name) |
@@ -20,8 +20,11 @@
 | `DELETE /me/attempts/<id>/discovery` | withdraw your public discovery details without affecting the proof |
 | `GET /me/attempts`, `/me/attempts/<id>` | your submissions |
 
-`collab.py get` first downloads `set.mm` from GitHub at `base.commit` when the base is clean
-and the commit is valid, checks `base.sha256`, and uses `files/set.mm` as the fallback otherwise.
+`collab.py get` downloads the mission's own database, `base.library` (`set.mm` or `iset.mm`; `set.mm`
+when absent), from GitHub only: `https://raw.githubusercontent.com/metamath/set.mm/<base.commit>/<base.library>`,
+checked against `base.sha256`. The MMXed server is never asked for it. A dirty base, an invalid commit,
+a network failure or another sha256 stops `get` with the reason; a local file that already has
+`base.sha256` is used as it is.
 
 `GET /me`, `DELETE /auth/token` and every row below them need `Authorization: Bearer <token>`. The
 rows above them need no token, but `.../tasks` uses one if you send it.

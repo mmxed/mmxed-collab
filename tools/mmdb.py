@@ -1,6 +1,7 @@
 """Read Metamath statements for the other tools: index, frames, a formula parser, proof export.
 
-set.mm is indexed once into cache/index/ (a few seconds) and reused until the file changes. The
+The mission's database (set.mm or iset.mm, named by the collector's first `$[ ... $]` include) is
+indexed once into cache/index/<library>.pickle (a few seconds) and reused until the file changes. The
 mission's collector is small and is read again on every call, so lookups see both.
 """
 import json, os, pickle, re, sys
@@ -11,6 +12,7 @@ WORK = os.path.join(ROOT, "work")
 CACHE = os.path.join(ROOT, "cache")
 SOLUTIONS = os.path.join(ROOT, "Solutions")
 FORMAT = 2
+LIBRARIES = ("set.mm", "iset.mm")    # the databases a mission can be written against
 
 
 def die(msg, code=1):
@@ -164,25 +166,42 @@ def added_pairs(db, label, pairs):
     return sorted({pair(a, b) for a, b in pairs if dv_kind(db, label, a, b) == "added"})
 
 
+def library(collector):
+    """The database a collector is written against: its first `$[ <library> $]` include, else set.mm."""
+    with open(collector, encoding="utf-8") as f:
+        text = re.sub(r"(?s)\$\(.*?\$\)", " ", f.read())
+    m = re.search(r"(?:^|\s)\$\[\s+(\S+)\s+\$\](?:\s|$)", text)
+    return m.group(1) if m else "set.mm"
+
+
 def area_files(area):
-    base, collector = os.path.join(DOWNLOADS, "set.mm"), os.path.join(DOWNLOADS, f"{check_label(area)}.mm")
-    for p in (base, collector):
-        if not os.path.isfile(p):
-            die(f"{os.path.relpath(p, ROOT)} is missing; run: python3 tools/collab.py get <area> <label>")
+    """The mission's database and its collector, both downloaded."""
+    collector = os.path.join(DOWNLOADS, f"{check_label(area)}.mm")
+    fix = "run: python3 tools/collab.py get <area> <label>"
+    if not os.path.isfile(collector):
+        die(f"{os.path.relpath(collector, ROOT)} is missing; {fix}")
+    name = library(collector)
+    base = os.path.join(DOWNLOADS, name)
+    if name not in LIBRARIES:
+        die(f"{os.path.relpath(DOWNLOADS, ROOT)}/{name} is missing (the mission {area} includes it, "
+            f"and only {' and '.join(LIBRARIES)} can be downloaded); {fix}")
+    if not os.path.isfile(base):
+        die(f"{os.path.relpath(base, ROOT)} is missing; {fix}")
     return base, collector
 
 
 def load_base(path):
     st = os.stat(path)
     key = (FORMAT, sys.version_info[:2], st.st_size, st.st_mtime_ns)
-    index = os.path.join(CACHE, "index", "set.mm.pickle")
+    name = os.path.basename(path)
+    index = os.path.join(CACHE, "index", name + ".pickle")
     try:
         with open(index, "rb") as f:
             if pickle.load(f) == key:
                 return pickle.load(f)
     except (OSError, EOFError, pickle.UnpicklingError, AttributeError):
         pass
-    print("indexing set.mm (once per download) ...", file=sys.stderr)
+    print(f"indexing {name} (once per download) ...", file=sys.stderr)
     db = Database()
     with open(path, encoding="utf-8") as f:
         db.read(f.read())
@@ -198,6 +217,7 @@ def load_base(path):
 def load_area(area):
     base, collector = area_files(area)
     db = load_base(base)
+    db.library = os.path.basename(base)
     with open(collector, encoding="utf-8") as f:
         db.read(f.read(), local=True)
     return db
@@ -222,7 +242,7 @@ def current_area():
     """The only mission downloaded here, or the one named by MMXED_AREA."""
     if os.environ.get("MMXED_AREA"):
         return check_label(os.environ["MMXED_AREA"])
-    found = [f[:-3] for f in sorted(os.listdir(DOWNLOADS)) if f.endswith(".mm") and f != "set.mm"] \
+    found = [f[:-3] for f in sorted(os.listdir(DOWNLOADS)) if f.endswith(".mm") and f not in LIBRARIES] \
         if os.path.isdir(DOWNLOADS) else []
     if len(found) != 1:
         die("no mission downloaded; run collab.py get first" if not found

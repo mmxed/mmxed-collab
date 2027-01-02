@@ -43,6 +43,9 @@ same $a |- ( ph -> ( ph -> ph ) ) $.
 imp $a |- ( ph -> ps ) $.
 eqx $a |- x = x $.
 """
+# A stand-in for iset.mm: another database, with a statement set.mm lacks.
+ISETMM = BASE + "isetonly $a |- ( ph -> ph ) $.\n"
+ISET_MISSION = MISSION.replace("$[ set.mm $]", "$[ iset.mm $]")
 # Rumm's grammar check refuses the `longer` and `eqx` statements, which the tests with rumm do not need.
 RUMM_BASE, RUMM_MISSION = BASE.split("${ $d x A")[0], MISSION.split("eqx $a")[0]
 
@@ -540,6 +543,98 @@ class Prover(Base):
         self.assertEqual(self.solution(".tactics"), "# earlier steps not recorded: 1\ns1: { apply ~mp ! ! }\n")
 
 
+class TwoDatabases(Base):
+    """A set.mm mission (demo) and an iset.mm mission (idemo) in one clone."""
+
+    def setUp(self):
+        super().setUp()
+        for name, text in (("iset.mm", ISETMM), ("idemo.mm", ISET_MISSION)):
+            with open(os.path.join(mmdb.DOWNLOADS, name), "w") as f:
+                f.write(text)
+
+    def as_area(self, area, f, *a):
+        """Standard output, exit code and standard error of f run with MMXED_AREA=area."""
+        with unittest.mock.patch.dict(os.environ, {"MMXED_AREA": area}), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            text, code = self.out(f, *a)
+        return text, code, err.getvalue()
+
+    def test_each_mission_uses_its_own_database(self):
+        self.assertEqual(mmdb.area_files("demo")[0], os.path.join(mmdb.DOWNLOADS, "set.mm"))
+        self.assertEqual(mmdb.area_files("idemo")[0], os.path.join(mmdb.DOWNLOADS, "iset.mm"))
+        indexing = []
+        for _ in range(2):
+            for area, found in (("demo", False), ("idemo", True)):
+                text, code, err = self.as_area(area, mm.main, ["frame", "isetonly", "eqid"])
+                indexing += [line for line in err.splitlines() if line.startswith("indexing")]
+                self.assertEqual(code, 0 if found else 1, text)
+                self.assertIn("eqid $a |- A = A", text)
+                if found:
+                    self.assertIn("isetonly $a |- ( ph -> ph )", text)
+                else:
+                    self.assertIn("isetonly: not found in set.mm or the mission", text)
+                text, code, err = self.as_area(area, mm.search, ["--labels", "isetonly"])
+                indexing += [line for line in err.splitlines() if line.startswith("indexing")]
+                self.assertEqual("isetonly" in text, found, text)
+                text, code, err = self.as_area(area, mm.main, ["proof", "done"])
+                indexing += [line for line in err.splitlines() if line.startswith("indexing")]
+                self.assertEqual(code, 0, err)
+        # set.mm was indexed by setUp; iset.mm once, and switching back rebuilds neither.
+        self.assertEqual(indexing, ["indexing iset.mm (once per download) ..."])
+        self.assertEqual(sorted(os.listdir(os.path.join(mmdb.CACHE, "index"))), ["iset.mm.pickle", "set.mm.pickle"])
+        _, code, err = self.as_area("idemo", mm.main, ["frame", "nosuch"])
+        self.assertEqual(code, 1)
+        text, _, _ = self.as_area("idemo", mm.main, ["frame", "nosuch"])
+        self.assertIn("nosuch: not found in iset.mm or the mission", text)
+
+    def test_check_of_an_iset_mission(self):
+        with open(os.path.join(mmdb.work_dir("tst"), "statement.json"), "w") as f:
+            json.dump({"area": "idemo"}, f)
+        with contextlib.redirect_stderr(io.StringIO()):
+            db = mmdb.load_area("idemo")
+        proof = mmdb.compressed_proof(db, "tst", Tools.steps)
+        path = os.path.join(self.dir, "p")
+        with open(path, "w") as f:
+            f.write(proof)
+        with contextlib.redirect_stderr(io.StringIO()):
+            text, code = self.out(mm.check, "tst", path)
+        self.assertEqual((code, "== OK" in text), (0, True), text)
+        folder = os.path.join(mmdb.work_dir("tst"), "check")
+        link = os.path.join(folder, "iset.mm")
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.readlink(link), os.path.join(mmdb.DOWNLOADS, "iset.mm"))
+        with open(os.path.join(folder, "check.mm")) as f:
+            self.assertTrue(f.read().startswith("$[ iset.mm $]"))
+
+    def test_private_copy_names_the_link_after_the_base(self):
+        folder = os.path.join(self.dir, "copy")
+        for name in ("set.mm", "iset.mm"):
+            mm.private_copy(folder, f"$[ {name} $]\n", os.path.join(mmdb.DOWNLOADS, name))
+            self.assertEqual(os.readlink(os.path.join(folder, name)), os.path.join(mmdb.DOWNLOADS, name))
+
+    def test_databases_are_not_missions(self):
+        os.remove(os.path.join(mmdb.DOWNLOADS, "idemo.mm"))
+        self.assertEqual(mmdb.current_area(), "demo")
+        os.remove(os.path.join(mmdb.DOWNLOADS, "demo.mm"))
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            mmdb.current_area()
+        self.assertIn("no mission downloaded", err.getvalue())
+
+    def test_missing_or_unknown_database(self):
+        for collector, missing in (("$( a comment $[ iset.mm $] $)\n$[ foo.mm $]\n", "downloads/foo.mm"),
+                                   ("$[ iset.mm $]\n$[ set.mm $]\n", "downloads/iset.mm")):
+            with self.subTest(collector=collector):
+                with open(os.path.join(mmdb.DOWNLOADS, "idemo.mm"), "w") as f:
+                    f.write(collector)
+                if missing.endswith("iset.mm"):
+                    os.remove(os.path.join(mmdb.DOWNLOADS, "iset.mm"))
+                with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as e:
+                    mmdb.load_area("idemo")
+                self.assertEqual(e.exception.code, 1)
+                self.assertIn(f"{missing} is missing", err.getvalue())
+                self.assertIn("run: python3 tools/collab.py get <area> <label>", err.getvalue())
+
+
 class CollabLoopback(Base):
     """The claim commands against a loopback server. `replies` maps "METHOD path" to (status, body)."""
     CLAIM = "/api/v1/missions/demo/statements/tst/claim"
@@ -884,24 +979,32 @@ class Claims(CollabLoopback):
         self.assertEqual(code, 1)
         self.assertEqual(text, '{\n "attempt": 7,\n "verdict": "rejected"\n}\none\n  two\nthree\n')
 
-    def setmm_download(self, mode="ok", base=None, local=None):
-        """Two independent loopback sources; only the GitHub address is replaced."""
-        self.github_sent = []
-        self.download_base = {"sha256": hashlib.sha256(BASE.encode()).hexdigest(),
+    def setmm_download(self, mode="ok", base=None, local=None, library="set.mm"):
+        """A loopback stand-in for GitHub; the MMXed server is never asked for the database."""
+        self.github_sent, self.library = [], library
+        content = ISETMM if library == "iset.mm" else BASE
+        self.content = content.encode()
+        self.download_base = {"sha256": hashlib.sha256(self.content).hexdigest(),
                               "commit": "844c01282c43f4ed03a8d302f19cd971a3a2be8c", "dirty": False}
+        if library != "set.mm":
+            self.download_base["library"] = library
         if base:
             self.download_base.update(base)
         self.replies["GET /api/v1/missions/demo/statements/tst"] = (200, {
             "area": "demo", "base": self.download_base,
             "statement": {"title": "A title", "status": "open"}})
-        self.replies["GET /api/v1/missions/demo/files/set.mm"] = (200, BASE.encode())
-        self.replies["GET /api/v1/missions/demo/files/collector"] = (200, MISSION.encode())
-        self.setmm_path = os.path.join(mmdb.DOWNLOADS, "set.mm")
+        for name in ("set.mm", "iset.mm", "database"):      # a server that still offers them is not asked
+            self.replies[f"GET /api/v1/missions/demo/files/{name}"] = (200, self.content)
+        self.replies["GET /api/v1/missions/demo/files/collector"] = (
+            200, MISSION.replace("$[ set.mm $]", f"$[ {library} $]").encode())
+        self.setmm_path = os.path.join(mmdb.DOWNLOADS, library)
         if local is None:
-            os.remove(self.setmm_path)
+            if os.path.exists(self.setmm_path):
+                os.remove(self.setmm_path)
         else:
             with open(self.setmm_path, "wb") as f:
                 f.write(local)
+        self.local = local
         test = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -913,7 +1016,7 @@ class Claims(CollabLoopback):
                 self.send_response(302 if mode == "redirect" else 404 if mode == "404" else 200)
                 if mode == "redirect":
                     self.send_header("Location", "/redirect-target")
-                out = b"wrong hash" if mode == "mismatch" else BASE.encode()
+                out = b"wrong hash" if mode == "mismatch" else test.content
                 self.send_header("Content-Length", str(len(out) + (100 if mode == "broken" else 0)))
                 self.end_headers()
                 self.wfile.write(out)
@@ -922,44 +1025,67 @@ class Claims(CollabLoopback):
                 pass
 
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        address = f"http://127.0.0.1:{httpd.server_port}/{{commit}}/set.mm"
+        address = f"http://127.0.0.1:{httpd.server_port}/{{commit}}/{{library}}"
         if mode == "refused":
             httpd.server_close()
         else:
             threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             self.addCleanup(httpd.server_close)
             self.addCleanup(httpd.shutdown)
-        patch = unittest.mock.patch.object(collab, "GITHUB_SETMM", address)
+        patch = unittest.mock.patch.object(collab, "GITHUB_BASE", address)
         patch.start()
         self.addCleanup(patch.stop)
 
-    def assert_setmm_installed(self, github=True, server=False, attempted=None):
+    def assert_no_server_database(self):
+        for name in ("set.mm", "iset.mm", "database"):
+            self.assertNotIn(f"GET /api/v1/missions/demo/files/{name}", self.requests())
+
+    def assert_setmm_installed(self, github=True):
         text, err, code = self.run_collab("get", "demo", "tst")
-        self.assertEqual(code, 0)
-        # Printing the frames indexes a new set.mm; nothing else may be reported.
-        self.assertIn(err, ("", "indexing set.mm (once per download) ...\n"))
+        self.assertEqual(code, 0, err)
+        # Printing the frames indexes a new database; nothing else may be reported.
+        self.assertIn(err, ("", f"indexing {self.library} (once per download) ...\n"))
         with open(self.setmm_path, "rb") as f:
-            self.assertEqual(f.read(), BASE.encode())
+            self.assertEqual(f.read(), self.content)
         self.assertFalse(os.path.exists(self.setmm_path + ".part"))
         self.assertEqual(len(self.github_sent), int(github))
-        self.assertEqual(self.requests().count("GET /api/v1/missions/demo/files/set.mm"), int(server))
+        if github:
+            self.assertEqual(self.github_sent[0][1], f"/{self.download_base['commit']}/{self.library}")
+        self.assert_no_server_database()
         lines = [line for line in text.splitlines() if "downloading" in line]
-        self.assertEqual(len(lines), int(github if attempted is None else attempted) + int(server))
-        for line in lines:
-            self.assertIn("downloading set.mm", line)
-            self.assertTrue("GitHub" in line or "server" in line)
-        if server:
-            self.assertRegex(text, r"GitHub not used: .+; falling back to the server")
+        self.assertEqual(lines, [f"downloading {self.library} from GitHub ..."] * int(github))
+        self.assertNotIn("falling back", text)
         return text
+
+    def assert_setmm_refused(self, reason, github=True, network=True):
+        """get exits 1 with the reason; the local file keeps its bytes; nothing else is downloaded."""
+        text, err, code = self.run_collab("get", "demo", "tst")
+        self.assertEqual(code, 1, text + err)
+        self.assertIn(reason, err)
+        if network:
+            self.assertIn(f"cannot download {self.library} from raw.githubusercontent.com", err)
+            self.assertIn('references/setup.md, "Network"', err)
+        else:
+            self.assertIn(f"the mission's database {self.library} is not on GitHub", err)
+            self.assertIn("tell the server's maintainer", err)
+        if self.local is None:
+            self.assertFalse(os.path.exists(self.setmm_path))
+        else:
+            with open(self.setmm_path, "rb") as f:
+                self.assertEqual(f.read(), self.local)
+        self.assertFalse(os.path.exists(self.setmm_path + ".part"))
+        self.assertEqual(len(self.github_sent), int(github))
+        self.assert_no_server_database()
+        self.assertNotIn("GET /api/v1/missions/demo/files/collector", self.requests())
+        return err
 
     def test_get_setmm_github_missing(self):
         self.setmm_download()
-        text = self.assert_setmm_installed()
-        self.assertNotIn("falling back", text)
+        self.assert_setmm_installed()
         method, path, headers = self.github_sent[0]
         self.assertEqual((method, path), ("GET", f"/{self.download_base['commit']}/set.mm"))
         self.assertNotIn("authorization", {key.lower() for key in headers})
-        for private in ("secret", "demo", "tst", collab.server()):
+        for private in ("secret", "demo", "tst", collab.server(), "127.0.0.1:" + collab.server().rsplit(":", 1)[1]):
             self.assertNotIn(private, path + json.dumps(headers))
 
     def test_get_setmm_github_replaces_old_hash(self):
@@ -967,53 +1093,60 @@ class Claims(CollabLoopback):
         self.assert_setmm_installed()
 
     def test_get_setmm_github_refused(self):
-        self.setmm_download("refused")
-        self.assertIn("download failed", self.assert_setmm_installed(github=False, server=True, attempted=True))
+        for local in (None, b"keep these bytes"):
+            with self.subTest(local=local):
+                self.setmm_download("refused", local=local)
+                self.sent.clear()
+                self.assert_setmm_refused("cannot download", github=False)
 
     def test_get_setmm_github_timeout(self):
-        self.setmm_download("timeout")
+        self.setmm_download("timeout", local=b"keep these bytes")
         with unittest.mock.patch.object(collab, "GITHUB_TIMEOUT", 0.03):
-            self.assertIn("timed out", self.assert_setmm_installed(server=True))
+            self.assert_setmm_refused("timed out")
 
     def test_get_setmm_github_404(self):
         self.setmm_download("404")
-        self.assertIn("HTTP 404", self.assert_setmm_installed(server=True))
+        self.assert_setmm_refused("HTTP 404")
 
     def test_get_setmm_github_redirect(self):
-        self.setmm_download("redirect")
-        self.assertIn("HTTP 302", self.assert_setmm_installed(server=True))
+        self.setmm_download("redirect", local=b"keep these bytes")
+        self.assert_setmm_refused("HTTP 302")
         self.assertFalse(any(path == "/redirect-target" for _, path, _ in self.github_sent))
 
     def test_get_setmm_github_broken_body(self):
-        self.setmm_download("broken")
-        self.assertIn("download failed", self.assert_setmm_installed(server=True))
+        self.setmm_download("broken", local=b"keep these bytes")
+        self.assert_setmm_refused("cannot download")
 
     def test_get_setmm_github_wrong_hash(self):
         self.setmm_download("mismatch")
-        self.assertIn("another sha256", self.assert_setmm_installed(server=True))
+        _, err, code = self.run_collab("get", "demo", "tst")
+        self.assertEqual(code, 1)
+        self.assertIn("another sha256", err)
+        self.assertIn("tell the server's maintainer", err)
+        self.assertFalse(os.path.exists(self.setmm_path))
+        self.assertFalse(os.path.exists(self.setmm_path + ".part"))
+        self.assert_no_server_database()
 
     def test_get_setmm_dirty_base(self):
-        self.setmm_download(base={"dirty": True})
-        self.assert_setmm_installed(github=False, server=True)
+        self.setmm_download(base={"dirty": True}, local=b"keep these bytes")
+        self.assert_setmm_refused("dirty", github=False, network=False)
 
     def test_get_setmm_missing_commit(self):
         self.setmm_download()
         del self.download_base["commit"]
-        self.assert_setmm_installed(github=False, server=True)
+        self.assert_setmm_refused("no valid commit", github=False, network=False)
 
     def test_get_setmm_null_commit(self):
         self.setmm_download(base={"commit": None})
-        self.assert_setmm_installed(github=False, server=True)
+        self.assert_setmm_refused("no valid commit", github=False, network=False)
 
     def test_get_setmm_invalid_commit(self):
         self.setmm_download()
         for commit in ("../../x", "A" * 40, "a" * 39, "a" * 41, "a" * 40 + "\n", 123):
             with self.subTest(commit=commit):
                 self.download_base["commit"] = commit
-                if os.path.exists(self.setmm_path):
-                    os.remove(self.setmm_path)
                 self.sent.clear()
-                self.assert_setmm_installed(github=False, server=True)
+                self.assert_setmm_refused("no valid commit", github=False, network=False)
 
     def test_get_setmm_missing_dirty_is_clean(self):
         self.setmm_download()
@@ -1022,22 +1155,85 @@ class Claims(CollabLoopback):
 
     def test_get_setmm_neither_hash_matches(self):
         self.setmm_download("mismatch", local=b"keep these bytes")
-        self.replies["GET /api/v1/missions/demo/files/set.mm"] = (200, b"also wrong")
         _, err, code = self.run_collab("get", "demo", "tst")
         self.assertEqual(code, 1)
-        self.assertIn("does not match the statement's base", err)
+        self.assertIn("another sha256 than the statement's base", err)
         with open(self.setmm_path, "rb") as f:
             self.assertEqual(f.read(), b"keep these bytes")
         self.assertFalse(os.path.exists(self.setmm_path + ".part"))
+        self.assert_no_server_database()
 
     def test_get_setmm_matching_local_needs_no_download(self):
-        self.setmm_download(local=BASE.encode())
-        self.assertNotIn("downloading", self.assert_setmm_installed(github=False))
+        for library in ("set.mm", "iset.mm"):
+            with self.subTest(library=library):
+                self.setmm_download(library=library, local=(ISETMM if library == "iset.mm" else BASE).encode())
+                self.sent.clear()
+                self.assertNotIn("downloading", self.assert_setmm_installed(github=False))
 
     def test_get_setmm_default_address(self):
-        self.assertEqual(collab.GITHUB_SETMM.format(commit="844c01282c43f4ed03a8d302f19cd971a3a2be8c"),
-                         "https://raw.githubusercontent.com/metamath/set.mm/844c01282c43f4ed03a8d302f19cd971a3a2be8c/set.mm")
+        commit = "844c01282c43f4ed03a8d302f19cd971a3a2be8c"
+        for library in ("set.mm", "iset.mm"):
+            self.assertEqual(collab.GITHUB_BASE.format(commit=commit, library=library),
+                             f"https://raw.githubusercontent.com/metamath/set.mm/{commit}/{library}")
         self.assertEqual(collab.GITHUB_TIMEOUT, 30)
+
+    def test_get_setmm_without_library_means_setmm(self):
+        for base in ({}, {"library": "set.mm"}):
+            with self.subTest(base=base):
+                self.setmm_download(base=base)
+                self.sent.clear()
+                self.assert_setmm_installed()
+
+    def test_get_unknown_library_writes_nothing(self):
+        self.check_unknown_library(b"keep")
+
+    def test_get_unknown_library_writes_nothing_on_cache_hit(self):
+        self.setmm_download()
+        self.check_unknown_library(self.content)      # a local base with the right sha256
+
+    def check_unknown_library(self, local):
+        self.setmm_download()
+        with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "wb") as f:
+            f.write(local)
+        keep = local
+        for library in ("foo.mm", "../set.mm", "ISET.MM", 7, "", None, False, 0, [], {}):
+            with self.subTest(library=library):
+                self.download_base["library"] = library
+                self.sent.clear()
+                before = sorted(os.listdir(mmdb.DOWNLOADS)), sorted(os.listdir(mmdb.WORK))
+                with open(os.path.join(mmdb.work_dir("tst"), "statement.json")) as f:
+                    statement = f.read()
+                _, err, code = self.run_collab("get", "demo", "tst")
+                self.assertEqual(code, 1)
+                self.assertIn("not one this client can download", err)
+                self.assertEqual(self.github_sent, [])
+                self.assertEqual(self.requests(), ["GET /api/v1/missions/demo/statements/tst"])
+                self.assertEqual((sorted(os.listdir(mmdb.DOWNLOADS)), sorted(os.listdir(mmdb.WORK))), before)
+                with open(os.path.join(mmdb.work_dir("tst"), "statement.json")) as f:
+                    self.assertEqual(f.read(), statement)
+                with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "rb") as f:
+                    self.assertEqual(f.read(), keep)
+
+    def test_get_isetmm_mission(self):
+        self.setmm_download(library="iset.mm")
+        with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "rb") as f:
+            setmm = f.read()
+        text = self.assert_setmm_installed()
+        self.assertEqual(self.github_sent[0][1], f"/{self.download_base['commit']}/iset.mm")
+        with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "rb") as f:
+            self.assertEqual(f.read(), setmm)         # the other database is left alone
+        with open(os.path.join(mmdb.DOWNLOADS, "demo.mm")) as f:
+            self.assertTrue(f.read().startswith("$[ iset.mm $]"))
+        self.assertEqual(mmdb.current_area(), "demo")
+        self.assertTrue(os.path.isfile(os.path.join(mmdb.CACHE, "index", "iset.mm.pickle")))
+        self.assertIn("  tst $p |- ps   [mission, open]", text)
+        # A network failure on an iset.mm mission names it too.
+        self.setmm_download("404", library="iset.mm", local=b"keep these bytes")
+        self.sent.clear()
+        self.assert_setmm_refused("HTTP 404")
+        self.setmm_download(library="iset.mm", base={"dirty": True})
+        self.sent.clear()
+        self.assert_setmm_refused("dirty", github=False, network=False)
 
     def ready_to_submit(self):
         os.makedirs(mmdb.SOLUTIONS)
