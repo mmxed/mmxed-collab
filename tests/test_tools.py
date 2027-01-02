@@ -1178,17 +1178,25 @@ class Claims(CollabLoopback):
         self.assertEqual(collab.GITHUB_TIMEOUT, 30)
 
     def test_get_setmm_without_library_means_setmm(self):
-        for base in ({}, {"library": None}, {"library": "set.mm"}):
+        for base in ({}, {"library": "set.mm"}):
             with self.subTest(base=base):
                 self.setmm_download(base=base)
                 self.sent.clear()
                 self.assert_setmm_installed()
 
     def test_get_unknown_library_writes_nothing(self):
+        self.check_unknown_library(b"keep")
+
+    def test_get_unknown_library_writes_nothing_on_cache_hit(self):
+        self.setmm_download()
+        self.check_unknown_library(self.content)      # a local base with the right sha256
+
+    def check_unknown_library(self, local):
         self.setmm_download()
         with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "wb") as f:
-            f.write(b"keep")
-        for library in ("foo.mm", "../set.mm", "ISET.MM", 7):
+            f.write(local)
+        keep = local
+        for library in ("foo.mm", "../set.mm", "ISET.MM", 7, "", None, False, 0, [], {}):
             with self.subTest(library=library):
                 self.download_base["library"] = library
                 self.sent.clear()
@@ -1204,7 +1212,7 @@ class Claims(CollabLoopback):
                 with open(os.path.join(mmdb.work_dir("tst"), "statement.json")) as f:
                     self.assertEqual(f.read(), statement)
                 with open(os.path.join(mmdb.DOWNLOADS, "set.mm"), "rb") as f:
-                    self.assertEqual(f.read(), b"keep")
+                    self.assertEqual(f.read(), keep)
 
     def test_get_isetmm_mission(self):
         self.setmm_download(library="iset.mm")

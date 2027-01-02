@@ -238,7 +238,7 @@ def get(area, label):
     mmdb.check_label(area), mmdb.check_label(label)
     base = f"/api/v1/missions/{quote(area)}"
     st = call("GET", f"{base}/statements/{quote(label)}")
-    library = st["base"].get("library") or "set.mm"     # a base without library is set.mm's
+    library = st["base"].get("library", "set.mm")      # only a base without library is set.mm's
     if library not in mmdb.LIBRARIES:
         die(f"the mission's database {library!r} is not one this client can download "
             f"(only {' and '.join(mmdb.LIBRARIES)}); tell the server's maintainer")
